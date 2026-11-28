@@ -40,11 +40,6 @@ class _FakeModel:
         return np.full(len(df), 0.25)
 
 
-class _FakeConformal:
-    def predict_interval(self, *, test_predictions, test_strata):
-        return test_predictions - 1.0, test_predictions + 1.0
-
-
 class _FakeOOD:
     def score(self, df):
         return np.full(len(df), 0.5)
@@ -87,10 +82,14 @@ def _fake_state() -> AppState:
             dict[str, XGBSurrogate | TwoStageXGBSurrogate],
             {spec.name: _FakeModel() for spec in TARGETS},
         ),
-        conformals=cast(
-            dict[str, MondrianSplitConformal],
-            {spec.name: _FakeConformal() for spec in TARGETS},
-        ),
+        conformals={
+            spec.name: MondrianSplitConformal().fit(
+                cal_predictions=np.zeros(40),
+                cal_targets=np.ones(40),
+                cal_strata=np.repeat("fixture", 40),
+            )
+            for spec in TARGETS
+        },
         ood_detector=cast(MahalanobisOOD, _FakeOOD()),
         ood_abstainer=cast(ConformalAbstention, _FakeAbstainer()),
         sensitivity_df=sensitivity,
@@ -417,3 +416,50 @@ def test_run_cgem_response_matches_pulse_sim_schema(api_client):
     n = len(data["Time(s)"])
     for col, values in data.items():
         assert len(values) == n, f"{col!r} length {len(values)} != Time(s) length {n}"
+
+
+def test_interval_provenance_is_per_target_and_legacy_scope_unchanged():
+    from cgem_ext.api.main import create_app
+    from maneuvers_catalog import get
+
+    def state_with_mixed_calibration():
+        state = _fake_state()
+        known = get("high_g_turn").category.value
+        cp = MondrianSplitConformal().fit(
+            cal_predictions=np.zeros(40),
+            cal_targets=np.arange(40),
+            cal_strata=np.repeat([known, "other"], [20, 20]),
+        )
+        pooled = MondrianSplitConformal().fit(
+            cal_predictions=np.zeros(40),
+            cal_targets=np.arange(40),
+            cal_strata=np.repeat([known, "other"], [18, 22]),
+            min_per_stratum=10,
+        )
+        state.conformals = {"hlap_min": cp, "time_to_greyout_s": pooled}
+        return state
+
+    with TestClient(create_app(state_factory=state_with_mixed_calibration)) as client:
+        named = {"maneuver": {"maneuver": "high_g_turn"}}
+        inline = {"maneuver": {"g_peak_abs": 7, "dgdt_max_g_per_s": 5, "profile_duration_s": 12}}
+        resp = client.post("/sweep", json={"inputs": [named, inline]})
+        assert resp.status_code == 200, resp.text
+        result, inline_result = resp.json()["results"]
+        assert result["calibration_scope"] == "category"
+        by_target = {target["target"]: target for target in result["targets"]}
+        assert by_target["hlap_min"]["interval_calibration"] == {
+            "scope": "category", "n_calibration": 20, "category_n_calibration": 20,
+            "nominal_coverage": 0.95, "eligibility": "finite_scores",
+        }
+        assert by_target["time_to_greyout_s"]["interval_calibration"] == {
+            "scope": "global", "n_calibration": 40, "category_n_calibration": 18,
+            "nominal_coverage": 0.95, "eligibility": "event_positive_finite_scores",
+        }
+        absent = by_target["time_to_gloc_s"]
+        assert absent["lo"] is None and absent["hi"] is None
+        assert absent["interval_calibration"]["scope"] == "unavailable"
+        assert absent["event_probability"] == 0.25 and absent["expected_time_s"] == 1.0
+        assert inline_result["calibration_scope"] == "global"
+        assert {t["target"]: t for t in inline_result["targets"]}["hlap_min"][
+            "interval_calibration"
+        ]["scope"] == "global"

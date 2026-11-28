@@ -2,7 +2,7 @@
  * Prediction table — renders the per-target output from POST /predict.
  *
  * Per the Phase-3 model card, censored time targets show
- *   P(event) · E[t | event=1]    (point + conformal PI on the same scale)
+ *   E[t | event=1]    (point + conformal PI on the same scale)
  *   plus a separate event probability badge
  * Continuous targets show
  *   point ± conformal interval
@@ -29,6 +29,14 @@ const formatRange = (lo: number | null, hi: number | null): string => {
   return `[${lo.toFixed(2)}, ${hi.toFixed(2)}]`;
 };
 
+function calibrationLabel(target: TargetPrediction): string {
+  const c = target.interval_calibration;
+  if (!c) return 'Calibration scope not reported';
+  if (c.scope === 'unavailable') return 'Interval unavailable';
+  const label = c.scope === 'category' ? 'Category calibration' : 'Pooled calibration';
+  return c.n_calibration === null ? label : `${label} · n=${c.n_calibration}`;
+}
+
 export const PredictionTable: React.FC<PredictionTableProps> = ({ targets }) => {
   return (
     <motion.div
@@ -42,7 +50,7 @@ export const PredictionTable: React.FC<PredictionTableProps> = ({ targets }) => 
             <th className="px-4 py-3 text-left font-medium">Target</th>
             <th className="px-4 py-3 text-right font-medium">Event probability</th>
             <th className="px-4 py-3 text-right font-medium">Point estimate</th>
-            <th className="px-4 py-3 text-right font-medium">95 % prediction interval</th>
+            <th className="px-4 py-3 text-right font-medium">Prediction interval</th>
             <th className="px-4 py-3 text-right font-medium">P × conditional time</th>
           </tr>
         </thead>
@@ -70,6 +78,12 @@ export const PredictionTable: React.FC<PredictionTableProps> = ({ targets }) => 
                 </td>
                 <td className="px-4 py-3 text-right text-surface-400 tabular-nums">
                   {formatRange(t.lo, t.hi)}
+                  <div className="mt-0.5 text-[11px] text-surface-400">
+                    <span>{calibrationLabel(t)}</span>
+                    {t.lo !== null && t.hi !== null && t.interval_calibration?.nominal_coverage != null
+                      ? ` · ${(100 * t.interval_calibration.nominal_coverage).toFixed(0)} % nominal`
+                      : ''}
+                  </div>
                 </td>
                 <td className="px-4 py-3 text-right text-surface-300 tabular-nums">
                   {isCensored && t.expected_time_s !== null && t.expected_time_s !== undefined
@@ -83,10 +97,10 @@ export const PredictionTable: React.FC<PredictionTableProps> = ({ targets }) => 
       </table>
       <p className="bg-surface-800/40 text-xs text-surface-500 px-4 py-2 leading-relaxed">
         For censored time targets, conditional time means E[t | event=1], and
-        the 95 % prediction interval is the Mondrian split-conformal interval
-        on that quantity. P × conditional time is a separate convenience value.
-        Continuous targets (HLAP, c-bank) report direct surrogate output ±
-        conformal interval on the same scale.
+        the interval describes event-positive simulations only. P × conditional time
+        is a separate convenience value. Pooled calibration is not a category-specific
+        coverage claim. Nominal coverage is a calibration target, not measured
+        performance in people or flight operations.
       </p>
     </motion.div>
   );

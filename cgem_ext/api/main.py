@@ -38,6 +38,7 @@ from cgem_ext.api.schemas import (
     CGEMRunData,
     CGEMRunResponse,
     HealthResponse,
+    IntervalCalibration,
     PredictionRequest,
     PredictionResponse,
     RunCGEMRequest,
@@ -50,7 +51,7 @@ from cgem_ext.api.schemas import (
 )
 from cgem_ext.api.state import AppState
 from cgem_ext.flight.schemas import FlightRequest, FlightResponse
-from cgem_ext.surrogate import TARGETS
+from cgem_ext.surrogate import TARGETS, MondrianSplitConformal
 
 # ── Lifespan: build app state once on startup ────────────────────────
 
@@ -101,54 +102,52 @@ def _state(request: Request) -> AppState:
     return state
 
 
+def _interval(
+    cp: MondrianSplitConformal | None, point: float, category: str, censored: bool,
+) -> tuple[float | None, float | None, IntervalCalibration]:
+    eligibility = "event_positive_finite_scores" if censored else "finite_scores"
+    evidence = IntervalCalibration(scope="unavailable", eligibility=eligibility)
+    if cp is None:
+        return None, None, evidence
+    provenance = cp.interval_provenance(category)
+    evidence.n_calibration = provenance.n_calibration
+    evidence.category_n_calibration = provenance.category_n_calibration
+    evidence.nominal_coverage = 1 - cp.fit_info.alpha
+    if provenance.scope == "unavailable":
+        return None, None, evidence
+    lower, upper = cp.predict_interval(
+        test_predictions=np.array([point]), test_strata=np.array([category]),
+    )
+    lo, hi = float(lower[0]), float(upper[0])
+    if not (np.isfinite(lo) and np.isfinite(hi)):
+        return None, None, evidence
+    evidence.scope = provenance.scope
+    return lo, hi, evidence
+
+
 def _predict_one(state: AppState, req: PredictionRequest) -> PredictionResponse:
     df, resolved = build_inference_row(req)
     target_outputs: list[TargetPrediction] = []
 
+    category = str(df["maneuver_category"].iloc[0])
     for spec in TARGETS:
         model = state.surrogates[spec.name]
         cp = state.conformals.get(spec.name)
-        if spec.censored:
-            event_p = float(model.predict_event_probability(df)[0])  # type: ignore[union-attr]
-            cond_t = float(model.predict(df)[0])
-            # `point` is the conditional time so lo/hi are on the same scale.
-            # The frontend composes `expected_time_s` = event_p * cond_t.
-            lo = hi = None
-            if cp is not None:
-                lo_arr, hi_arr = cp.predict_interval(
-                    test_predictions=np.array([cond_t]),
-                    test_strata=np.array([df["maneuver_category"].iloc[0]]),
-                )
-                lo, hi = float(lo_arr[0]), float(hi_arr[0])
-            target_outputs.append(
-                TargetPrediction(
-                    target=spec.name,
-                    censored=True,
-                    point=cond_t,
-                    lo=lo,
-                    hi=hi,
-                    event_probability=event_p,
-                    expected_time_s=float(event_p * cond_t),
-                )
+        point = float(model.predict(df)[0])
+        lo, hi, evidence = _interval(cp, point, category, spec.censored)
+        event_p = float(model.predict_event_probability(df)[0]) if spec.censored else None
+        target_outputs.append(
+            TargetPrediction(
+                target=spec.name,
+                censored=spec.censored,
+                point=point,
+                lo=lo,
+                hi=hi,
+                interval_calibration=evidence,
+                event_probability=event_p,
+                expected_time_s=event_p * point if event_p is not None else None,
             )
-        else:
-            point = float(model.predict(df)[0])
-            lo = hi = None
-            if cp is not None:
-                lo_arr, hi_arr = cp.predict_interval(
-                    test_predictions=np.array([point]),
-                    test_strata=np.array([df["maneuver_category"].iloc[0]]),
-                )
-                lo, hi = float(lo_arr[0]), float(hi_arr[0])
-            target_outputs.append(
-                TargetPrediction(
-                    target=spec.name,
-                    censored=False,
-                    point=point,
-                    lo=lo,
-                    hi=hi,
-                )
-            )
+        )
 
     ood_score = float(state.ood_detector.score(df)[0]) if state.ood_detector is not None else 0.0
     in_envelope = (

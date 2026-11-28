@@ -549,6 +549,71 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "IntervalCalibration": {
+        "description": "Evidence behind the numerical interval, not field coverage.",
+        "properties": {
+          "category_n_calibration": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category N Calibration"
+          },
+          "eligibility": {
+            "enum": [
+              "finite_scores",
+              "event_positive_finite_scores"
+            ],
+            "title": "Eligibility",
+            "type": "string"
+          },
+          "n_calibration": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Calibration"
+          },
+          "nominal_coverage": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 1.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nominal Coverage"
+          },
+          "scope": {
+            "enum": [
+              "category",
+              "global",
+              "unavailable"
+            ],
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "eligibility"
+        ],
+        "title": "IntervalCalibration",
+        "type": "object"
+      },
       "ManeuverDescriptors": {
         "description": "Maneuver-summary features the surrogate consumes directly.\n\nProvided either by the caller (already known) or implicitly by\nnaming an existing maneuver and letting the service compute them\nfrom the registered profile.",
         "properties": {
@@ -790,6 +855,7 @@
         "description": "Complete `/predict` response.",
         "properties": {
           "calibration_scope": {
+            "description": "Legacy request classification, not evidence of a per-target interval.",
             "enum": [
               "category",
               "global"
@@ -1074,6 +1140,16 @@
             ],
             "description": "Conformal upper bound on `point`.",
             "title": "Hi"
+          },
+          "interval_calibration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntervalCalibration"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "lo": {
             "anyOf": [

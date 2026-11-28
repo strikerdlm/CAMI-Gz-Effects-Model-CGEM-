@@ -58,6 +58,14 @@ export interface TargetPrediction {
   lo: number | null;
   /** Conformal upper bound on `point`. */
   hi: number | null;
+  /** Per-target interval evidence, distinct from the request classification. */
+  interval_calibration?: {
+    scope: 'category' | 'global' | 'unavailable';
+    n_calibration: number | null;
+    category_n_calibration: number | null;
+    nominal_coverage: number | null;
+    eligibility: 'finite_scores' | 'event_positive_finite_scores';
+  } | null;
   /** P(event=1) for censored time targets. */
   event_probability?: number | null;
   /** Convenience: P(event) * point for censored time targets. */
@@ -74,6 +82,7 @@ export interface PredictionResponse {
   cgem_binary_sha256: string;
   resolved_maneuver: string;
   maneuver_category: string;
+  /** Legacy request classification. Use interval_calibration for actual target scope. */
   calibration_scope: 'category' | 'global';
   source: string;
 }
