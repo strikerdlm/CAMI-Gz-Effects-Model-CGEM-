@@ -123,6 +123,16 @@ class PredictionRequest(BaseModel):
     pilot: PilotConfigRequest = PilotConfigRequest()
 
 
+class IntervalCalibration(BaseModel):
+    """Evidence behind the numerical interval, not field coverage."""
+
+    scope: Literal["category", "global", "unavailable"]
+    n_calibration: int | None = Field(default=None, ge=0)
+    category_n_calibration: int | None = Field(default=None, ge=0)
+    nominal_coverage: float | None = Field(default=None, gt=0.0, lt=1.0)
+    eligibility: Literal["finite_scores", "event_positive_finite_scores"]
+
+
 class TargetPrediction(BaseModel):
     """Per-target output.
 
@@ -152,6 +162,7 @@ class TargetPrediction(BaseModel):
     )
     lo: float | None = Field(default=None, description="Conformal lower bound on `point`.")
     hi: float | None = Field(default=None, description="Conformal upper bound on `point`.")
+    interval_calibration: IntervalCalibration | None = None
     event_probability: float | None = Field(
         default=None,
         description="P(event=1) for censored time targets.",
@@ -177,7 +188,9 @@ class PredictionResponse(BaseModel):
     cgem_binary_sha256: str
     resolved_maneuver: str
     maneuver_category: str
-    calibration_scope: Literal["category", "global"]
+    calibration_scope: Literal["category", "global"] = Field(
+        description="Legacy request classification, not evidence of a per-target interval."
+    )
     source: str = Field(default="surrogate", description='"surrogate" or "fortran".')
 
 

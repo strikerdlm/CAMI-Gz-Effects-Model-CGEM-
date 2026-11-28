@@ -235,7 +235,7 @@ The API exposes the surrogate, OOD detector, conformal CIs, sensitivity rankings
 | `/healthz`                | GET  | Liveness probe |
 | `/version`                | GET  | Package version + binary SHA-256 + dataset metadata |
 | `/sensitivity/{target}`   | GET  | Precomputed Sobol indices for one target |
-| `/predict`                | POST | One-row prediction (surrogate + conformal CI + OOD flag) |
+| `/predict`                | POST | One-row prediction (surrogate + conformal prediction interval + OOD flag) |
 | `/sweep`                  | POST | Batched predictions (1..10,000 rows) |
 | `/run-cgem`               | POST | Authoritative Fortran subprocess; returns the v2.2.0 pulse-sim `CGEMRun` JSON shape verbatim |
 
@@ -275,7 +275,9 @@ The Sobol CSV is committed at `data/results/sensitivity/sobol_first_total.csv`, 
 
 Frontend features:
 
-- **Prediction page** — surrogate `/predict` (~50 ms) with conformal CI + OOD banner, plus authoritative `/run-cgem` (~3 s) for full Fortran time-series.
+- **Prediction page** — surrogate `/predict` (~50 ms) with per-target interval calibration labels + OOD banner, plus authoritative `/run-cgem` (~3 s) for full Fortran time-series.
+
+See the [interval calibration audit](docs/models/interval_calibration_audit.md) for API fields, finite-score eligibility and synthetic held-out-maneuver results.
 - **Batch page** — a single `POST /sweep` over all 72 maneuvers; sortable table with per-row OOD score and event probability.
 - **Analysis page** — Sobol indices panel (S1 + ST bars) per target, served from the precomputed CSV via `/sensitivity/{target}`; the existing maneuver-explanation tree is preserved.
 - **Dashboard** — `/version` status header showing package version + binary SHA + dataset seed.

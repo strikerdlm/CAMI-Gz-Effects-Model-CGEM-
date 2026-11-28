@@ -37,6 +37,9 @@ References:
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
+from math import ceil
+from typing import Literal
 
 import numpy as np
 import pandas as pd
@@ -55,7 +58,23 @@ class StratumInfo:
 class MondrianFit:
     alpha: float
     strata: tuple[StratumInfo, ...]
-    fallback_quantile: float
+    fallback_quantile: float | None
+    n_calibration: int
+    category_counts: tuple[tuple[str, int], ...]
+
+
+@dataclass(frozen=True)
+class IntervalProvenance:
+    scope: Literal["category", "global", "unavailable"]
+    n_calibration: int
+    category_n_calibration: int
+
+
+def _finite_quantile(scores: np.ndarray, alpha: float) -> float | None:
+    """Exact 1-based split-conformal order statistic; no finite rank if k > n."""
+    n = len(scores)
+    k = ceil((n + 1) * (1 - Decimal(str(alpha))))
+    return float(np.partition(scores, k - 1)[k - 1]) if k <= n else None
 
 
 def _per_stratum_quantile(
@@ -64,50 +83,52 @@ def _per_stratum_quantile(
     *,
     alpha: float,
     min_per_stratum: int,
-) -> tuple[dict[str, float], float, list[StratumInfo]]:
-    """Compute per-stratum and global (1 − α) quantiles with finite-sample
-    correction.
-
-    Strata with fewer than ``min_per_stratum`` calibration scores are
-    omitted from the per-stratum dictionary; at inference time, rows
-    in those strata fall back to the global quantile.
-
-    The finite-sample correction follows Vovk et al. (2003) and Romano
-    et al. (2019): the empirical quantile level is
-    ``ceil((n + 1)(1 − α)) / n``. ``method="higher"`` is used to round
-    upward to the nearest score, preserving conservative coverage.
-
-    Scores can be negative (e.g., CQR conformity scores when the target
-    is interior to the predicted interval); only finite values are used.
-    """
+) -> tuple[dict[str, float], MondrianFit]:
+    """Use finite scores only, falling back to pooled calibration when needed."""
     scores = np.asarray(scores, dtype=float)
-    strata = np.asarray(strata)
+    strata = np.asarray(strata).astype(str)
     if len(scores) != len(strata):
         raise ValueError("scores and strata must align")
     finite = np.isfinite(scores)
     if not finite.any():
         raise ValueError("no finite scores available for calibration")
-    scores = scores[finite]
-    strata = strata[finite]
+    scores, strata = scores[finite], strata[finite]
 
     stratum_to_q: dict[str, float] = {}
     info_list: list[StratumInfo] = []
+    counts = []
     for stratum in np.unique(strata):
-        mask = strata == stratum
-        n = int(mask.sum())
-        if n < min_per_stratum:
-            continue
-        s = scores[mask]
-        q_level = min(1.0, np.ceil((n + 1) * (1 - alpha)) / n)
-        q = float(np.quantile(s, q_level, method="higher"))
-        stratum_to_q[str(stratum)] = q
-        info_list.append(StratumInfo(name=str(stratum), n_calibration=n, quantile=q))
+        group = scores[strata == stratum]
+        n = len(group)
+        name = str(stratum)
+        counts.append((name, n))
+        q = _finite_quantile(group, alpha) if n >= min_per_stratum else None
+        if q is not None:
+            stratum_to_q[name] = q
+            info_list.append(StratumInfo(name=name, n_calibration=n, quantile=q))
 
-    n_global = len(scores)
-    q_level_global = min(1.0, np.ceil((n_global + 1) * (1 - alpha)) / n_global)
-    fallback_q = float(np.quantile(scores, q_level_global, method="higher"))
+    return stratum_to_q, MondrianFit(
+        alpha=alpha,
+        strata=tuple(info_list),
+        fallback_quantile=_finite_quantile(scores, alpha),
+        n_calibration=len(scores),
+        category_counts=tuple(counts),
+    )
 
-    return stratum_to_q, fallback_q, info_list
+
+def _provenance(fit: MondrianFit, category: str) -> IntervalProvenance:
+    count = dict(fit.category_counts).get(category, 0)
+    if any(info.name == category for info in fit.strata):
+        return IntervalProvenance("category", count, count)
+    scope = "global" if fit.fallback_quantile is not None else "unavailable"
+    return IntervalProvenance(scope, fit.n_calibration, count)
+
+
+def _widths(
+    category_to_q: dict[str, float], fit: MondrianFit, categories: np.ndarray,
+) -> np.ndarray:
+    fallback = np.nan if fit.fallback_quantile is None else fit.fallback_quantile
+    return np.asarray([category_to_q.get(str(category), fallback) for category in categories])
 
 
 class MondrianSplitConformal:
@@ -165,17 +186,11 @@ class MondrianSplitConformal:
 
         residuals = np.abs(cal_targets - cal_predictions)
 
-        stratum_to_q, fallback_q, strata = _per_stratum_quantile(
+        self._stratum_to_q, self._fit = _per_stratum_quantile(
             residuals,
             cal_strata,
             alpha=self.alpha,
             min_per_stratum=min_per_stratum,
-        )
-        self._stratum_to_q = stratum_to_q
-        self._fit = MondrianFit(
-            alpha=self.alpha,
-            strata=tuple(strata),
-            fallback_quantile=fallback_q,
         )
         return self
 
@@ -196,10 +211,12 @@ class MondrianSplitConformal:
         if len(test_predictions) != len(test_strata):
             raise ValueError("test_predictions and test_strata must align")
 
-        widths = np.empty_like(test_predictions)
-        for i, s in enumerate(test_strata):
-            widths[i] = self._stratum_to_q.get(str(s), self._fit.fallback_quantile)  # type: ignore[union-attr]
+        widths = _widths(self._stratum_to_q, self.fit_info, test_strata)
         return test_predictions - widths, test_predictions + widths
+
+    def interval_provenance(self, category: str) -> IntervalProvenance:
+        """Describe which finite-score pool supplies the interval, if any."""
+        return _provenance(self.fit_info, category)
 
     def coverage(
         self,
@@ -312,17 +329,11 @@ class MondrianCQR:
         # Romano et al. (2019), Eq. 1: s = max(q_lo - y, y - q_hi).
         scores = np.maximum(cal_q_lo - cal_targets, cal_targets - cal_q_hi)
 
-        stratum_to_q, fallback_q, strata = _per_stratum_quantile(
+        self._stratum_to_q, self._fit = _per_stratum_quantile(
             scores,
             cal_strata,
             alpha=self.alpha,
             min_per_stratum=min_per_stratum,
-        )
-        self._stratum_to_q = stratum_to_q
-        self._fit = MondrianFit(
-            alpha=self.alpha,
-            strata=tuple(strata),
-            fallback_quantile=fallback_q,
         )
         return self
 
@@ -345,12 +356,12 @@ class MondrianCQR:
         if not (len(test_q_lo) == len(test_q_hi) == len(test_strata)):
             raise ValueError("test_q_lo, test_q_hi, test_strata must align")
 
-        widths = np.empty_like(test_q_lo)
-        for i, s in enumerate(test_strata):
-            widths[i] = self._stratum_to_q.get(
-                str(s), self._fit.fallback_quantile  # type: ignore[union-attr]
-            )
+        widths = _widths(self._stratum_to_q, self.fit_info, test_strata)
         return test_q_lo - widths, test_q_hi + widths
+
+    def interval_provenance(self, category: str) -> IntervalProvenance:
+        """Describe which finite-score pool supplies the interval, if any."""
+        return _provenance(self.fit_info, category)
 
     def coverage(
         self,

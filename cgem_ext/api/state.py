@@ -18,6 +18,7 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 import cgem_ext
@@ -132,25 +133,31 @@ class AppState:
         spec: TargetSpec,
         val_df: pd.DataFrame,
     ) -> MondrianSplitConformal | None:
-        if spec.censored:
-            event_col = spec.event_column
-            assert event_col is not None  # spec.censored implies event_column
-            mask = val_df[event_col].astype(int).to_numpy() == 1
-            if mask.sum() < 30:
-                return None
-            cal = val_df.loc[mask]
-            preds = model.predict(cal)  # E[time | event=1]
-            targets = cal[spec.name]
-        else:
-            cal = val_df
-            preds = model.predict(cal)
-            targets = cal[spec.name]
+        cal = eligible_interval_rows(spec, val_df)
+        min_total = 30 if spec.censored else 1
+        if len(cal) < min_total:
+            return None
+        predictions = model.predict(cal)
+        targets = cal[spec.name].to_numpy(dtype=float)
+        with np.errstate(invalid="ignore", over="ignore"):
+            finite = np.isfinite(np.abs(targets - predictions))
+        if finite.sum() < min_total:
+            return None
         return MondrianSplitConformal(alpha=0.05).fit(
-            cal_predictions=preds,
-            cal_targets=targets,
-            cal_strata=cal["maneuver_category"],
+            cal_predictions=predictions[finite],
+            cal_targets=targets[finite],
+            cal_strata=cal.loc[finite, "maneuver_category"],
             min_per_stratum=10,
         )
+
+
+def eligible_interval_rows(spec: TargetSpec, frame: pd.DataFrame) -> pd.DataFrame:
+    """Timing intervals apply to event-positive rows, not censored non-events."""
+    if not spec.censored:
+        return frame
+    assert spec.event_column is not None
+    return frame.loc[frame[spec.event_column] == 1]
+
 
 
 __all__ = ["AppState"]
