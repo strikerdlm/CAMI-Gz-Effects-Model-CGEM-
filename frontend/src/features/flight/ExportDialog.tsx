@@ -1,7 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDownToLine, X } from "lucide-react";
 import { exportFramePlan } from "./timeline";
+import { buildExportReceipt } from "./exportReceipt";
 import type { FlightSimulationResponse, SceneOptions } from "./types";
+
+function download(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = name;
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
 
 export function ExportDialog({
   simulation,
@@ -25,6 +35,10 @@ export function ExportDialog({
   const [progress, setProgress] = useState<number | null>(null);
   const [status, setStatus] = useState(""),
     [error, setError] = useState("");
+  const [includeReceipt, setIncludeReceipt] = useState(false);
+  const [receipt, setReceipt] = useState<{ blob: Blob; name: string } | null>(
+    null,
+  );
   const [capable, setCapable] = useState<boolean | null>(null);
   useEffect(() => {
     dialog.current?.showModal();
@@ -55,6 +69,7 @@ export function ExportDialog({
     abort.current = controller;
     setProgress(0);
     setError("");
+    setReceipt(null);
     setStatus("Rendering exact frames…");
     try {
       const { exportMp4 } = await import("./video");
@@ -68,16 +83,28 @@ export function ExportDialog({
         signal: controller.signal,
         onProgress: setProgress,
       });
-      if (controller.signal.aborted) return;
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `CGEM-Extra300L-${simulation.scenario}-${start.toFixed(2)}-${end.toFixed(2)}.mp4`;
-      anchor.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
-      setStatus(
-        `Video ready · ${(blob.size / 1024 / 1024).toFixed(1)} MB downloaded.`,
-      );
+      controller.signal.throwIfAborted();
+      const stem = `CGEM-Extra300L-${simulation.scenario}-${start.toFixed(2)}-${end.toFixed(2)}`;
+      if (includeReceipt) {
+        setStatus("Verifying the video for its receipt…");
+        const record = await buildExportReceipt(
+          blob,
+          simulation,
+          { start, end, rate },
+          controller.signal,
+        );
+        controller.signal.throwIfAborted();
+        const json = new Blob([JSON.stringify(record, null, 2) + "\n"], {
+          type: "application/json",
+        });
+        // Prepare both before the MP4 handoff. The JSON has its own explicit
+        // click so the browser cannot block a second automatic download.
+        download(blob, `${stem}.mp4`);
+        setReceipt({ blob: json, name: `${stem}.receipt.json` });
+      } else {
+        download(blob, `${stem}.mp4`);
+      }
+      setStatus(`Video ready · ${(blob.size / 1024 / 1024).toFixed(1)} MB.`);
     } catch (e) {
       if (controller.signal.aborted)
         setStatus("Export cancelled. The lesson is unchanged.");
@@ -147,6 +174,15 @@ export function ExportDialog({
         {rate}× playback · {valid ? duration.toFixed(2) : "—"} s video ·{" "}
         {options.view} camera. Orbit exports use the reference camera angle.
       </p>
+      <label>
+        <input
+          type="checkbox"
+          checked={includeReceipt}
+          disabled={exporting}
+          onChange={(e) => setIncludeReceipt(e.target.checked)}
+        />{" "}
+        Prepare a provenance receipt (JSON)
+      </label>
       {capable === null && (
         <p role="status">Checking H.264 encoding support…</p>
       )}
@@ -185,6 +221,11 @@ export function ExportDialog({
         ) : (
           <>
             <button onClick={onClose}>Close</button>
+            {receipt && (
+              <button onClick={() => download(receipt.blob, receipt.name)}>
+                Download receipt for last MP4
+              </button>
+            )}
             <button
               className="flight-primary"
               disabled={!valid || !capable}
