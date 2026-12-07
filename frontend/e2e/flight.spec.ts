@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import turn from "./fixtures/turn.json" with { type: "json" };
 import loop from "./fixtures/loop.json" with { type: "json" };
@@ -293,7 +295,7 @@ test("navigation during aircraft loading releases the retired view", async ({
   expect(errors).toEqual([]);
 });
 
-test("MP4 export waits for its aircraft and supports cancellation while loading", async ({
+test("MP4 and optional receipt share provenance and preserve cancellation", async ({
   page,
 }) => {
   await mockFlight(page);
@@ -315,6 +317,14 @@ test("MP4 export waits for its aircraft and supports cancellation while loading"
     return;
   }
   await dialog.getByLabel("End · simulation seconds").fill("0.1");
+  await dialog.getByRole("checkbox", { name: /provenance receipt/ }).check();
+  let downloadCount = 0;
+  page.on("download", () => {
+    downloadCount += 1;
+  });
+  const receiptButton = dialog.getByRole("button", {
+    name: /Download receipt/,
+  });
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
@@ -339,11 +349,36 @@ test("MP4 export waits for its aircraft and supports cancellation while loading"
   release();
   await responseSent;
   await page.unroute("**/models/Extra-300-r03.glb");
+  expect(downloadCount).toBe(0);
+  await expect(receiptButton).toHaveCount(0);
   const download = page.waitForEvent("download");
   await render.click();
   const video = await download;
   expect(await video.failure()).toBeNull();
   await expect(dialog.getByText(/Video ready/)).toBeVisible();
+  const sidecarDownload = page.waitForEvent("download");
+  await receiptButton.click();
+  const sidecar = await sidecarDownload;
+  expect(sidecar.suggestedFilename()).toBe(
+    video.suggestedFilename().replace(/\.mp4$/, ".receipt.json"),
+  );
+  const videoBytes = await readFile(await video.path());
+  const receipt = JSON.parse(await readFile(await sidecar.path(), "utf8"));
+  expect(receipt.video).toEqual({
+    mime_type: "video/mp4",
+    bytes: videoBytes.length,
+    sha256: createHash("sha256").update(videoBytes).digest("hex"),
+  });
+  expect(receipt.clip).toMatchObject({
+    requested_start_s: 0,
+    requested_end_exclusive_s: 0.1,
+    planned_frame_count: 3,
+    includes_requested_end: false,
+  });
+  expect(receipt.simulation.rounded_ms_signed_gz_trace_sha256).toBe(
+    turn.provenance.trace_sha256,
+  );
+  expect(downloadCount).toBe(2);
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.locator(".flight-time strong")).toHaveText("0.00");
   await expect(page.locator(".flight-scene-error")).toHaveCount(0);
