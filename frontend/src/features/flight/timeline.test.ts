@@ -219,14 +219,20 @@ describe("exact half-open video export", () => {
   it.each([0.25, 0.5, 1, 2])(
     "matches exact centisecond boundaries at %sx",
     (rate) => {
+      const mismatches: Array<[number, number, number, number]> = [];
       for (let a = 0; a < 100; a++) {
         for (let b = a + 1; b <= 120; b++) {
           const expected = Math.ceil(((b - a) * 30) / (100 * rate));
           const plan = exportFramePlan(a / 100, b / 100, rate);
-          expect(plan.frameCount).toBe(expected);
-          expect(plan.simulationTime(expected - 1)).toBeLessThan(b / 100);
+          if (
+            plan.frameCount !== expected ||
+            plan.simulationTime(plan.frameCount - 1) >= b / 100
+          ) {
+            mismatches.push([a, b, expected, plan.frameCount]);
+          }
         }
       }
+      expect(mismatches).toEqual([]);
     },
   );
 
