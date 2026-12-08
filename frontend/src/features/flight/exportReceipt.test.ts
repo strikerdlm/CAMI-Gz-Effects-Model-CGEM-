@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import { buildExportReceipt, type ReceiptSimulation } from "./exportReceipt";
+import { exportFramePlan } from "./timeline";
 
 const simulation = {
   scenario: "loop",
@@ -14,7 +15,7 @@ const simulation = {
   private_note: "unexported fixture field",
 } satisfies ReceiptSimulation & { private_note: string };
 
-const clip = { start: 10, end: 14, rate: 2 };
+const clip = exportFramePlan(10, 14, 2);
 const video = () => new Blob(["abc"], { type: "video/mp4" });
 const signal = () => new AbortController().signal;
 
@@ -62,24 +63,23 @@ describe("CGEM local MP4 provenance receipt", () => {
     expect(JSON.stringify(receipt)).not.toContain("unexported fixture field");
   });
 
-  it("distinguishes requested decimal bounds from the legacy plan and keeps a true partial frame", async () => {
+  it("excludes the decimal endpoint and keeps a true partial frame", async () => {
     const r = await buildExportReceipt(
       video(),
       simulation,
-      { start: 0.2, end: 0.8, rate: 2 },
+      exportFramePlan(0.2, 0.8, 2),
       signal(),
     );
-    // Preserve and disclose the current renderer's floating-point edge here.
     expect(r.clip).toMatchObject({
       requested_end_exclusive_s: 0.8,
-      planned_frame_count: 10,
-      last_sample_s: 0.8,
-      includes_requested_end: true,
+      planned_frame_count: 9,
+      includes_requested_end: false,
     });
+    expect(r.clip.last_sample_s).toBeCloseTo(0.7333333333333333, 14);
     const partial = await buildExportReceipt(
       video(),
       simulation,
-      { start: 0, end: 4.01, rate: 2 },
+      exportFramePlan(0, 4.01, 2),
       signal(),
     );
     expect(partial.clip).toMatchObject({

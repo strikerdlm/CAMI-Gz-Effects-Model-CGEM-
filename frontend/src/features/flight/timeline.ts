@@ -131,6 +131,29 @@ export function samplePhysiology(
   };
 }
 
+const EXPORT_FPS = 30;
+
+// Treat Number's canonical decimal spelling as the requested value. Retain
+// sub-centisecond native lesson endings and support scientific notation.
+function decimal(value: number) {
+  const [mantissa, exponent = "0"] = String(value).split("e");
+  const [whole, fraction = ""] = mantissa.split(".");
+  return {
+    coefficient: BigInt(whole + fraction),
+    scale: fraction.length - Number(exponent),
+  };
+}
+
+function predecessor(value: number) {
+  // The validated endpoint is positive and finite.
+  const bits = new DataView(new ArrayBuffer(8));
+  bits.setFloat64(0, value);
+  bits.setBigUint64(0, bits.getBigUint64(0) - 1n);
+  return bits.getFloat64(0);
+}
+
+export type ExportFramePlan = ReturnType<typeof exportFramePlan>;
+
 export function exportFramePlan(start: number, end: number, rate: number) {
   if (
     ![start, end, rate].every(Number.isFinite) ||
@@ -138,11 +161,34 @@ export function exportFramePlan(start: number, end: number, rate: number) {
     end <= start ||
     rate <= 0
   )
-    throw new Error("Choose a valid video interval and playback rate.");
-  const frameCount = Math.ceil(((end - start) / rate) * 30);
-  return {
+    throw new RangeError("Choose a valid video interval and playback rate.");
+
+  const values = [start, end, rate].map(decimal);
+  const scale = Math.max(...values.map((v) => v.scale));
+  const [startTicks, endTicks, rateTicks] = values.map(
+    (v) => v.coefficient * 10n ** BigInt(scale - v.scale),
+  );
+  // Frames sample start + i * rate / fps strictly before end. The ceiling
+  // happens in decimal integer arithmetic, not on a rounded binary ratio.
+  const scaledSpan = (endTicks - startTicks) * BigInt(EXPORT_FPS);
+  const count = (scaledSpan + rateTicks - 1n) / rateTicks;
+  if (count > BigInt(Number.MAX_SAFE_INTEGER))
+    throw new RangeError("The video interval contains too many frames.");
+  const frameCount = Number(count);
+  const upper = predecessor(end);
+  return Object.freeze({
+    start,
+    end,
+    rate,
+    fps: EXPORT_FPS,
     frameCount,
-    duration_s: frameCount / 30,
-    simulationTime: (i: number) => Math.min(end, start + (i * rate) / 30),
-  };
+    duration_s: frameCount / EXPORT_FPS,
+    simulationTime(i: number) {
+      if (!Number.isSafeInteger(i) || i < 0 || i >= frameCount)
+        throw new RangeError("Video frame index is outside the clip.");
+      // Rendering takes Numbers. If an included sample rounds to the boundary,
+      // use the nearest representable time on the included side.
+      return Math.min(upper, start + (i / EXPORT_FPS) * rate);
+    },
+  });
 }

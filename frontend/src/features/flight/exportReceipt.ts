@@ -1,4 +1,4 @@
-import { exportFramePlan } from "./timeline";
+import type { ExportFramePlan } from "./timeline";
 import type { FlightSimulationResponse } from "./types";
 
 export type ReceiptSimulation = Pick<
@@ -15,21 +15,15 @@ export type ReceiptSimulation = Pick<
   >;
 };
 
-export interface ReceiptClip {
-  start: number;
-  end: number;
-  rate: number;
-}
-
 /** A local record of one encode. The trace digest is not a renderer-input digest. */
 export async function buildExportReceipt(
   video: Blob,
   simulation: ReceiptSimulation,
-  { start, end, rate }: ReceiptClip,
+  plan: ExportFramePlan,
   signal: AbortSignal,
 ) {
   signal.throwIfAborted();
-  const plan = exportFramePlan(start, end, rate);
+  const { start, end, rate, fps } = plan;
   const digest = globalThis.crypto?.subtle;
   if (!digest) {
     throw new Error(
@@ -55,7 +49,7 @@ export async function buildExportReceipt(
       requested_start_s: start,
       requested_end_exclusive_s: end,
       playback_rate: rate,
-      fps: 30,
+      fps,
       planned_frame_count: plan.frameCount,
       planned_video_duration_s: plan.duration_s,
       first_sample_s: plan.simulationTime(0),

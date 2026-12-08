@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownToLine, X } from "lucide-react";
 import { exportFramePlan } from "./timeline";
 import { buildExportReceipt } from "./exportReceipt";
@@ -56,15 +56,18 @@ export function ExportDialog({
       abort.current?.abort();
     };
   }, []);
-  const valid =
-    Number.isFinite(start) &&
-    Number.isFinite(end) &&
-    start >= 0 &&
-    end > start &&
-    end <= simulation.duration_s;
-  const duration = valid ? exportFramePlan(start, end, rate).duration_s : 0;
+  const plan = useMemo(() => {
+    if (!(end <= simulation.duration_s)) return null;
+    try {
+      return exportFramePlan(start, end, rate);
+    } catch (error) {
+      if (error instanceof RangeError) return null;
+      throw error;
+    }
+  }, [start, end, rate, simulation.duration_s]);
   const exporting = progress !== null;
   async function renderVideo() {
+    if (!plan) return;
     const controller = new AbortController();
     abort.current = controller;
     setProgress(0);
@@ -74,9 +77,7 @@ export function ExportDialog({
     try {
       const { exportMp4 } = await import("./video");
       const blob = await exportMp4(simulation, {
-        start,
-        end,
-        rate,
+        plan,
         scene: options,
         subject,
         agsm,
@@ -84,13 +85,13 @@ export function ExportDialog({
         onProgress: setProgress,
       });
       controller.signal.throwIfAborted();
-      const stem = `CGEM-Extra300L-${simulation.scenario}-${start.toFixed(2)}-${end.toFixed(2)}`;
+      const stem = `CGEM-Extra300L-${simulation.scenario}-${plan.start.toFixed(2)}-${plan.end.toFixed(2)}`;
       if (includeReceipt) {
         setStatus("Verifying the video for its receipt…");
         const record = await buildExportReceipt(
           blob,
           simulation,
-          { start, end, rate },
+          plan,
           controller.signal,
         );
         controller.signal.throwIfAborted();
@@ -171,7 +172,7 @@ export function ExportDialog({
         </label>
       </div>
       <p>
-        {rate}× playback · {valid ? duration.toFixed(2) : "—"} s video ·{" "}
+        {rate}× playback · {plan ? plan.duration_s.toFixed(2) : "—"} s video ·{" "}
         {options.view} camera. Orbit exports use the reference camera angle.
       </p>
       <label>
@@ -192,7 +193,7 @@ export function ExportDialog({
           with WebCodecs H.264 encoding enabled.
         </p>
       )}
-      {!valid && (
+      {!plan && (
         <p className="flight-error">
           Choose an interval inside this lesson, with the end after the start.
         </p>
@@ -228,7 +229,7 @@ export function ExportDialog({
             )}
             <button
               className="flight-primary"
-              disabled={!valid || !capable}
+              disabled={!plan || !capable}
               onClick={() => void renderVideo()}
             >
               <ArrowDownToLine size={16} /> Render MP4

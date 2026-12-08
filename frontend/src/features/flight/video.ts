@@ -3,12 +3,8 @@ import { VideoEncoderClient, abortable } from "./videoEncoder";
 import { FlightScene } from "./scene";
 import { drawPfd } from "./instruments";
 import { drawTrace } from "./trace";
-import {
-  exportFramePlan,
-  sampleFlight,
-  samplePhysiology,
-  phaseForFrame,
-} from "./timeline";
+import { sampleFlight, samplePhysiology, phaseForFrame } from "./timeline";
+import type { ExportFramePlan } from "./timeline";
 import { flagLabel, LESSONS } from "./lessonData";
 import type { FlightSimulationResponse, SceneOptions } from "./types";
 
@@ -21,9 +17,7 @@ export const canExportMp4 = async () =>
   typeof createImageBitmap !== "undefined" &&
   (await canEncodeVideo("avc", { width: WIDTH, height: HEIGHT, quality }));
 export interface VideoOptions {
-  start: number;
-  end: number;
-  rate: number;
+  plan: ExportFramePlan;
   scene: SceneOptions;
   subject: number;
   agsm: number;
@@ -64,8 +58,8 @@ export async function exportMp4(
   sim: FlightSimulationResponse,
   options: VideoOptions,
 ): Promise<Blob> {
-  const plan = exportFramePlan(options.start, options.end, options.rate);
-  if (options.end > sim.duration_s)
+  const { plan } = options;
+  if (plan.end > sim.duration_s)
     throw new Error("The video interval exceeds the lesson duration.");
   options.signal.throwIfAborted();
   if (!(await abortable(canExportMp4(), options.signal)))
@@ -126,7 +120,7 @@ export async function exportMp4(
       );
       text(
         ctx,
-        `${sim.aircraft.mass_kg} kg  ·  ${options.rate}× playback  ·  t = ${time.toFixed(2)} s`,
+        `${sim.aircraft.mass_kg} kg  ·  ${plan.rate}× playback  ·  t = ${time.toFixed(2)} s`,
         1330,
         48,
         17,
@@ -250,7 +244,7 @@ export async function exportMp4(
       const activeEncoder = encoder;
       await abortable(
         createImageBitmap(canvas).then((bitmap) =>
-          activeEncoder.add(bitmap, i / 30, 1 / 30),
+          activeEncoder.add(bitmap, i / plan.fps, 1 / plan.fps),
         ),
         options.signal,
       );
