@@ -205,3 +205,43 @@ describe("air data and TXi display behavior", () => {
     expect(unusualAttitude(0, -65.1)).toBe(true);
   });
 });
+
+describe("exact half-open video export", () => {
+  it("never adds an endpoint frame for decimal input", () => {
+    const plan = exportFramePlan(0.2, 0.8, 2);
+    expect(plan.frameCount).toBe(9);
+    expect(plan.duration_s).toBe(0.3);
+    expect(plan.simulationTime(0)).toBe(0.2);
+    expect(plan.simulationTime(8)).toBeCloseTo(0.7333333333333333, 14);
+    expect(() => plan.simulationTime(9)).toThrow(RangeError);
+  });
+
+  it.each([0.25, 0.5, 1, 2])(
+    "matches exact centisecond boundaries at %sx",
+    (rate) => {
+      const mismatches: Array<[number, number, number, number]> = [];
+      for (let a = 0; a < 100; a++) {
+        for (let b = a + 1; b <= 120; b++) {
+          const expected = Math.ceil(((b - a) * 30) / (100 * rate));
+          const plan = exportFramePlan(a / 100, b / 100, rate);
+          if (
+            plan.frameCount !== expected ||
+            plan.simulationTime(plan.frameCount - 1) >= b / 100
+          ) {
+            mismatches.push([a, b, expected, plan.frameCount]);
+          }
+        }
+      }
+      expect(mismatches).toEqual([]);
+    },
+  );
+
+  it("preserves genuine partial frames and native sub-centisecond endpoints", () => {
+    expect(exportFramePlan(0, 4, 2).frameCount).toBe(60);
+    expect(exportFramePlan(0, 4.01, 2).frameCount).toBe(61);
+    expect(exportFramePlan(0, 0.80001, 2).frameCount).toBe(13);
+    expect(exportFramePlan(0, 1e-9, 1).frameCount).toBe(1);
+    expect(exportFramePlan(0, 4.000000000000001, 2).simulationTime(60)).toBe(4);
+    expect(() => exportFramePlan(0, 1, Number.MIN_VALUE)).toThrow(RangeError);
+  });
+});

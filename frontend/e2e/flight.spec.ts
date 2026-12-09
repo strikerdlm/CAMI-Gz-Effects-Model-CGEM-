@@ -295,28 +295,32 @@ test("navigation during aircraft loading releases the retired view", async ({
   expect(errors).toEqual([]);
 });
 
-test("MP4 and optional receipt share provenance and preserve cancellation", async ({
+test("MP4 and optional receipt share an exact decimal frame plan and preserve cancellation", async ({
   page,
-}) => {
+}, testInfo) => {
   await mockFlight(page);
   await page.goto("/simulator");
   await expect(page.locator("canvas.flight-scene")).toHaveAttribute(
     "aria-busy",
     "false",
   );
+  await page.getByLabel("Playback speed").selectOption("2");
   await page.getByRole("button", { name: "Export video" }).click();
   const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/Start.*simulation seconds/).fill("0.20");
+  await dialog.getByLabel(/End.*simulation seconds/).fill("0.80");
+  await expect(dialog.getByText(/2× playback · 0\.30 s video/)).toBeVisible();
   await expect(
     dialog.getByText("Checking H.264 encoding support…"),
   ).toHaveCount(0, { timeout: 20_000 });
   const render = dialog.getByRole("button", { name: "Render MP4" });
+  if (process.env.CGEM_REQUIRE_H264) await expect(render).toBeEnabled();
   if (!(await render.isEnabled())) {
     await expect(
       dialog.getByText(/H.264 encoding at 1080p is unavailable/),
     ).toBeVisible();
     return;
   }
-  await dialog.getByLabel("End · simulation seconds").fill("0.1");
   await dialog.getByRole("checkbox", { name: /provenance receipt/ }).check();
   let downloadCount = 0;
   page.on("download", () => {
@@ -362,7 +366,10 @@ test("MP4 and optional receipt share provenance and preserve cancellation", asyn
   expect(sidecar.suggestedFilename()).toBe(
     video.suggestedFilename().replace(/\.mp4$/, ".receipt.json"),
   );
-  const videoBytes = await readFile(await video.path());
+  const videoPath = await video.path();
+  const videoBytes = await readFile(videoPath);
+  if (process.env.CGEM_REQUIRE_H264)
+    await video.saveAs(testInfo.outputPath("rf012-decimal.mp4"));
   const receipt = JSON.parse(await readFile(await sidecar.path(), "utf8"));
   expect(receipt.video).toEqual({
     mime_type: "video/mp4",
@@ -370,11 +377,14 @@ test("MP4 and optional receipt share provenance and preserve cancellation", asyn
     sha256: createHash("sha256").update(videoBytes).digest("hex"),
   });
   expect(receipt.clip).toMatchObject({
-    requested_start_s: 0,
-    requested_end_exclusive_s: 0.1,
-    planned_frame_count: 3,
+    requested_start_s: 0.2,
+    requested_end_exclusive_s: 0.8,
+    playback_rate: 2,
+    planned_frame_count: 9,
+    planned_video_duration_s: 0.3,
     includes_requested_end: false,
   });
+  expect(receipt.clip.last_sample_s).toBeCloseTo(0.7333333333333333, 14);
   expect(receipt.simulation.rounded_ms_signed_gz_trace_sha256).toBe(
     turn.provenance.trace_sha256,
   );
