@@ -22,7 +22,7 @@ The metrics below were produced from `cgem_synthetic_v1` (3,240 rows × 60 colum
 
 | Target | Test R² | RMSE | RF baseline R² |
 |---|---|---|---|
-| `hlap_min` (head-level arterial pressure) | **1.000** | 0.008 mmHg | 1.000 |
+| `hlap_min` (minimum heart-level mean arterial pressure) | **1.000** | 0.008 mmHg | 1.000 |
 | `c_bank_min` (consciousness reserve bank) | **0.938** | 0.950 s | 0.939 |
 
 #### Event classifiers

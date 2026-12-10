@@ -148,7 +148,7 @@ export const VariableInsightsPanel: React.FC<VariableInsightsPanelProps> = ({
         key: 'hlap',
         label: 'HLAP',
         unit: 'mmHg',
-        formula: 'HLAP = heart-level arterial pressure response to +G/-G',
+        formula: 'HLAP = heart-level mean arterial pressure response to +G/-G',
         explanation:
           'Pressure proxy driving perfusion dynamics and contributing to reserve bank depletion/recovery.',
         primaryValue: `${maxHlap.toFixed(1)} mmHg`,

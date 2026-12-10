@@ -20,7 +20,7 @@ const TARGET_LABELS: Record<string, string> = {
   time_to_greyout_s: 'Time to greyout',
   time_to_blackout_s: 'Time to blackout',
   time_to_gloc_s: 'Time to G-LOC',
-  hlap_min: 'HLAP min',
+  hlap_min: 'Min. heart-level MAP',
   c_bank_min: 'Consciousness bank min',
 };
 

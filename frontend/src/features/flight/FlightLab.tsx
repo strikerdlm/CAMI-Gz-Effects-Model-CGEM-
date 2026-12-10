@@ -640,7 +640,7 @@ export default function FlightLab() {
                 <>
                   <div className="flight-physiology-values">
                     <div>
-                      <span>Head-level pressure</span>
+                      <span>Heart-level MAP</span>
                       <strong>
                         {physiology?.hlap.toFixed(1) ?? "—"}
                         <small>mmHg</small>
