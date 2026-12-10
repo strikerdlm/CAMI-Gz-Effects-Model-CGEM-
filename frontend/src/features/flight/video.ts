@@ -160,7 +160,7 @@ export async function exportMp4(
         true,
       );
       for (const [j, label, value] of [
-        [0, "Head-level pressure", phys ? `${phys.hlap.toFixed(1)} mmHg` : "—"],
+        [0, "Heart-level MAP", phys ? `${phys.hlap.toFixed(1)} mmHg` : "—"],
         [
           1,
           "Consciousness flow",

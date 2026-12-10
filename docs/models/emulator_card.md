@@ -24,8 +24,10 @@ This card follows the framework of Mitchell *et al.* 2019, [*Model Cards for Mod
 | `time_to_greyout_s` | censored time | XGBoost | classifier (event) + regressor (time \| event=1) | g_peak ↓ time, dgdt ↓ time, dehydration ↓ time, countermeasures ↑ time |
 | `time_to_blackout_s` | censored time | XGBoost | classifier + regressor | same |
 | `time_to_gloc_s` | censored time | XGBoost | classifier + regressor | same |
-| `hlap_min` | continuous | XGBoost | single regressor | g_peak ↓ HLAP, dehydration ↓ HLAP, countermeasures ↑ HLAP |
+| `hlap_min` (minimum heart-level mean arterial pressure, mmHg) | continuous | XGBoost | single regressor | g_peak ↓ HLAP, dehydration ↓ HLAP, countermeasures ↑ HLAP |
 | `c_bank_min` | continuous | XGBoost | single regressor | same set + dgdt ↓ c_bank |
+
+**HLAP contract.** The legacy fields `HLAP(mmHg)` and `hlap_values` carry CGEM's heart-level mean arterial pressure time series; `hlap_min` is its minimum. Heart-level pressure is a separate model output from cerebral flow (`f_con_values`) and consciousness reserve (`c_bank_values`). See [FAA CGEM Technical Manual, Equation 2](https://www.faa.gov/sites/faa.gov/files/OAM202306.pdf#page=9).
 
 Monotonicity vectors live in `cgem_ext/surrogate/targets.py` and are passed to XGBoost via `monotone_constraints`. The RandomForest baseline does not use monotonicity (sklearn does not support it); the comparison is therefore intentionally apples-to-oranges in that respect.
 
