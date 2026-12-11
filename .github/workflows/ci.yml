@@ -17,7 +17,8 @@ concurrency:
 jobs:
   frontend-static:
     name: Frontend (static, unit, browser)
-    runs-on: ubuntu-latest
+    # Keep Chromium dependencies on an OS supported by the locked Playwright release.
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
