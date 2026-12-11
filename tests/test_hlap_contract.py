@@ -1,12 +1,12 @@
 """Heart-level MAP must remain distinct from flow and reserve in the export."""
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-from cgem_wrapper import _parse_cgem_output
 from cgem_ext.data.generate_dataset import RowSpec, _run_single
 from cgem_ext.surrogate.targets import get_target
+from cgem_wrapper import _parse_cgem_output
 
 
 class HlapContractTest(unittest.TestCase):
