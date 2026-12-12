@@ -2,68 +2,48 @@
  * Radar Summary Chart
  * 
  * Multi-dimensional radar visualization of key physiological metrics.
- * Provides at-a-glance risk assessment for aerospace physiology.
+ * Axes combine catalog exposure statistics and the union of CGEM losses.
  */
 
 import React, { useMemo } from 'react';
 import { BaseChart, type ChartOption } from './BaseChart';
-import type { CGEMResult, ProfileStats } from '../../types';
-import { computeStateDurations } from '../../utils/calculations';
+import type { ProfileStats } from '../../types';
+import type { StateSummary } from '../../utils/cgemStates';
 
 interface RadarSummaryChartProps {
-  result: CGEMResult;
+  summary: StateSummary;
   stats: ProfileStats;
   title?: string;
   height?: number;
 }
 
 export const RadarSummaryChart: React.FC<RadarSummaryChartProps> = ({
-  result,
+  summary,
   stats,
-  title = 'Physiological Risk Summary',
+  title = 'Exposure summary',
   height = 400,
 }) => {
   const option = useMemo<ChartOption>(() => {
-    const { times_s, g_values, geff_values } = result;
-    
-    if (!times_s || times_s.length === 0) {
-      return {
-        title: { text: title, left: 'center' },
-        graphic: {
-          type: 'text',
-          left: 'center',
-          top: 'middle',
-          style: { text: 'No data available', fill: '#64748b' },
-        },
-      };
-    }
-
-    const durations = computeStateDurations(times_s, g_values, geff_values);
-    const maxG = Math.max(...g_values.map(Math.abs));
-    const maxGeff = Math.max(...geff_values);
-    const timeAtRisk = durations.greyout + durations.blackout + durations.gloc;
-
-    // Define radar indicators (max values for normalization)
+    const positive = stats.max_positive_g;
+    const negative = Math.abs(stats.max_negative_g);
+    const { anyLossSeconds, observed } = summary;
+    // Five equal, readable rings even for subsecond endpoints.
+    const scale = (value: number) => Math.ceil(value / 5) * 5;
     const indicators = [
-      { name: 'Max |G|', max: Math.max(10, Math.ceil(maxG * 1.2)) },
-      { name: 'Max G_eff', max: Math.max(8, Math.ceil(maxGeff * 1.2)) },
-      { name: 'Time at Risk (s)', max: Math.max(5, Math.ceil(timeAtRisk * 1.5)) },
-      { name: '+G Dose (G·s)', max: Math.max(50, Math.ceil(stats.positive_g_dose * 1.2)) },
-      { name: 'RMS G', max: Math.max(5, Math.ceil(stats.rms_g * 1.5)) },
+      { name: 'Peak +G', max: Math.max(10, scale(positive)) },
+      { name: 'Peak |−G|', max: Math.max(5, scale(negative)) },
+      { name: 'Any loss (s)', max: Math.max(5, scale(observed)) },
+      { name: '+G dose (G·s)', max: Math.max(50, scale(stats.positive_g_dose)) },
+      { name: 'RMS G', max: Math.max(5, scale(stats.rms_g)) },
     ];
-
-    const values = [
-      maxG,
-      maxGeff,
-      timeAtRisk,
-      stats.positive_g_dose,
-      stats.rms_g,
-    ];
+    const values = [positive, negative, anyLossSeconds, stats.positive_g_dose, stats.rms_g];
 
     return {
       backgroundColor: 'transparent',
       title: {
         text: title,
+        subtext: 'Catalog loads · CGEM loss time · variable scales',
+        subtextStyle: { color: '#94a3b8', fontSize: 11 },
         left: 'center',
         top: 10,
         textStyle: {
@@ -85,9 +65,9 @@ export const RadarSummaryChart: React.FC<RadarSummaryChartProps> = ({
       },
       radar: {
         center: ['50%', '55%'],
-        radius: '65%',
+        radius: '54%',
         startAngle: 90,
-        splitNumber: 4,
+        splitNumber: 5,
         shape: 'polygon',
         indicator: indicators,
         axisName: {
@@ -97,12 +77,7 @@ export const RadarSummaryChart: React.FC<RadarSummaryChartProps> = ({
         },
         splitArea: {
           areaStyle: {
-            color: [
-              'rgba(34, 197, 94, 0.05)',
-              'rgba(251, 191, 36, 0.05)',
-              'rgba(249, 115, 22, 0.05)',
-              'rgba(239, 68, 68, 0.05)',
-            ],
+            color: ['rgba(56, 189, 248, 0.03)', 'rgba(56, 189, 248, 0.08)'],
           },
         },
         splitLine: {
@@ -117,7 +92,7 @@ export const RadarSummaryChart: React.FC<RadarSummaryChartProps> = ({
         },
       },
       series: [{
-        name: 'Risk Profile',
+        name: 'Exposure',
         type: 'radar',
         data: [{
           value: values,
@@ -148,7 +123,7 @@ export const RadarSummaryChart: React.FC<RadarSummaryChartProps> = ({
       animation: true,
       animationDuration: 800,
     };
-  }, [result, stats, title]);
+  }, [summary, stats, title]);
 
   return <BaseChart option={option} height={height} />;
 };

@@ -7,11 +7,10 @@
 import React, { useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronDown, Plane, AlertTriangle, Clock, Search } from 'lucide-react';
+import { ChevronDown, Plane, Clock, Search } from 'lucide-react';
 import { cn } from '../../utils';
 import { MANEUVERS_BY_ID as AEROBATIC_PROFILES } from '../../data/maneuvers';
 import { calculateProfileStats } from '../../utils/calculations';
-import type { AerobaticProfile } from '../../types';
 
 interface ProfileSelectorProps {
   selectedProfileId: string;
@@ -106,13 +105,6 @@ export const ProfileSelector: React.FC<ProfileSelectorProps> = ({
     return 'high_g';
   };
 
-  const getProfileRiskLevel = (profile: AerobaticProfile): 'low' | 'medium' | 'high' => {
-    const stats = calculateProfileStats(profile.samples);
-    if (stats.max_positive_g > 6 || stats.max_negative_g < -2) return 'high';
-    if (stats.max_positive_g > 4 || stats.max_negative_g < -1) return 'medium';
-    return 'low';
-  };
-
   const profileSummaries = useMemo(
     () =>
       profiles.map((profile) => {
@@ -120,7 +112,6 @@ export const ProfileSelector: React.FC<ProfileSelectorProps> = ({
         return {
           profile,
           stats,
-          riskLevel: getProfileRiskLevel(profile),
           category: classifyProfile(stats),
           displayName: formatProfileName(profile.id),
         };
@@ -144,12 +135,6 @@ export const ProfileSelector: React.FC<ProfileSelectorProps> = ({
       );
     });
   }, [activeFilter, profileSummaries, searchQuery]);
-
-  const riskColors = {
-    low: 'bg-accent-500/20 text-accent-400 border-accent-500/30',
-    medium: 'bg-warning-500/20 text-warning-400 border-warning-500/30',
-    high: 'bg-danger-500/20 text-danger-400 border-danger-500/30',
-  };
 
   const filterLabels = {
     all: 'All',
@@ -254,7 +239,7 @@ export const ProfileSelector: React.FC<ProfileSelectorProps> = ({
               </div>
             </div>
 
-            {filteredProfiles.map(({ profile, stats, riskLevel, displayName }) => {
+            {filteredProfiles.map(({ profile, stats, displayName }) => {
               const isSelected = profile.id === selectedProfileId;
 
               return (
@@ -283,7 +268,7 @@ export const ProfileSelector: React.FC<ProfileSelectorProps> = ({
                       </p>
                       
                       {/* Quick stats */}
-                      <div className="flex items-center gap-3 mt-2">
+                      <div className="flex flex-wrap items-center gap-3 mt-2">
                         <span className="flex items-center gap-1 text-xs text-surface-500">
                           <Clock className="w-3 h-3" />
                           {stats.total_duration_s.toFixed(1)}s
@@ -297,15 +282,6 @@ export const ProfileSelector: React.FC<ProfileSelectorProps> = ({
                           </span>
                         )}
                       </div>
-                    </div>
-
-                    {/* Risk Badge */}
-                    <div className={cn(
-                      'flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium border',
-                      riskColors[riskLevel]
-                    )}>
-                      {riskLevel === 'high' && <AlertTriangle className="w-3 h-3" />}
-                      {riskLevel.charAt(0).toUpperCase() + riskLevel.slice(1)}
                     </div>
                   </div>
                 </button>

@@ -8,7 +8,6 @@
 import React, { useMemo } from 'react';
 import { BaseChart, type ChartOption } from './BaseChart';
 import { calculateHistogram } from '../../utils/calculations';
-import { PHYSIOLOGICAL_THRESHOLDS } from '../../utils/constants';
 
 interface GDistributionChartProps {
   gValues: number[];
@@ -38,25 +37,12 @@ export const GDistributionChart: React.FC<GDistributionChartProps> = ({
 
     const { labels, counts } = calculateHistogram(gValues, bins);
 
-    // Color bars based on G-force zone
-    const getBarColor = (label: string): string => {
-      const match = label.match(/([-\d.]+)/);
-      if (!match) return '#3b82f6';
-      const g = parseFloat(match[1]);
-      
-      if (g < PHYSIOLOGICAL_THRESHOLDS.redout_g) return '#ef4444';
-      if (g < PHYSIOLOGICAL_THRESHOLDS.safe_g_range[0]) return '#f59e0b';
-      if (g <= PHYSIOLOGICAL_THRESHOLDS.safe_g_range[1]) return '#22c55e';
-      if (g <= PHYSIOLOGICAL_THRESHOLDS.trained_g_range[1]) return '#f59e0b';
-      return '#ef4444';
-    };
-
-    const barColors = labels.map(getBarColor);
-
     return {
       backgroundColor: 'transparent',
       title: {
         text: title,
+        subtext: 'Periodic and event rows · irregular sampling',
+        subtextStyle: { color: '#94a3b8', fontSize: 11 },
         left: 'center',
         top: 10,
         textStyle: {
@@ -71,10 +57,10 @@ export const GDistributionChart: React.FC<GDistributionChartProps> = ({
         backgroundColor: 'rgba(15, 23, 42, 0.95)',
         borderColor: 'rgba(71, 85, 105, 0.5)',
         textStyle: { color: '#f1f5f9' },
-        formatter: (params: { name: string; data: number }[]) => {
+        formatter: (params: { name: string; value: number }[]) => {
           const p = params[0];
           return `<div style="font-weight:600;">G Range: ${p.name}</div>
-                  <div>Samples: ${p.data}</div>`;
+                  <div>Samples: ${p.value}</div>`;
         },
       },
       grid: {
@@ -112,15 +98,15 @@ export const GDistributionChart: React.FC<GDistributionChartProps> = ({
       },
       series: [{
         type: 'bar',
-        data: counts.map((count, i) => ({
+        data: counts.map((count) => ({
           value: count,
           itemStyle: {
             color: {
               type: 'linear',
               x: 0, y: 0, x2: 0, y2: 1,
               colorStops: [
-                { offset: 0, color: barColors[i] },
-                { offset: 1, color: `${barColors[i]}99` },
+                { offset: 0, color: '#5fd9c0' },
+                { offset: 1, color: '#467c99' },
               ],
             },
             borderRadius: [4, 4, 0, 0],

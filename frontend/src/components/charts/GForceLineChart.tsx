@@ -17,6 +17,7 @@ interface GForceLineChartProps {
   times: number[];
   gValues: number[];
   geffValues?: number[];
+  duration?: number;
   title?: string;
   height?: number;
   showThresholds?: boolean;
@@ -27,6 +28,7 @@ export const GForceLineChart: React.FC<GForceLineChartProps> = ({
   times,
   gValues,
   geffValues,
+  duration,
   title = 'G-Force Profile',
   height = 400,
   showThresholds = true,
@@ -66,7 +68,7 @@ export const GForceLineChart: React.FC<GForceLineChartProps> = ({
         textStyle: { color: '#f1f5f9' },
         formatter: (params: unknown) => {
           const p = params as { data: [number, number]; seriesName: string }[];
-          const time = p[0]?.data[0]?.toFixed(2) || '0';
+          const time = p[0]?.data[0]?.toFixed(3) || '0';
           let html = `<div style="font-weight:600;margin-bottom:4px;">Time: ${time}s</div>`;
           for (const item of p) {
             const value = item.data[1]?.toFixed(2) || '0';
@@ -102,12 +104,12 @@ export const GForceLineChart: React.FC<GForceLineChartProps> = ({
           fontWeight: 500,
         },
         axisLine: { lineStyle: { color: '#475569' } },
-        axisLabel: { color: '#94a3b8', fontSize: 11 },
+        axisLabel: { color: '#94a3b8', fontSize: 11, hideOverlap: true },
         splitLine: {
           lineStyle: { color: 'rgba(71, 85, 105, 0.2)', type: 'dashed' },
         },
         min: 0,
-        max: Math.ceil(Math.max(...times)),
+        max: duration ?? Math.ceil(Math.max(...times)),
       },
       yAxis: {
         type: 'value',
@@ -220,7 +222,7 @@ export const GForceLineChart: React.FC<GForceLineChartProps> = ({
       animationDuration: 800,
       animationEasing: 'cubicOut',
     };
-  }, [times, gValues, geffValues, title, showThresholds, showZones]);
+  }, [times, gValues, geffValues, duration, title, showThresholds, showZones]);
 
   return <BaseChart option={option} height={height} />;
 };
