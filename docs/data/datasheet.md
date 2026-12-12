@@ -28,7 +28,9 @@ This datasheet follows the framework of Gebru *et al.* (2018), [*Datasheets for 
 | Custom | 3 G-tolerance × 3 dehydration × 3 countermeasures | 27 | 1,944 |
 | **Sum** | | **45** | **3,240** |
 
-The two arms exist because the Fortran model overrides subject physiology to the FAA preset whenever `who_profile ∈ {1..6}`, making both `g_tolerance_multiplier` and `dehydration_level` no-ops on that path. The standard arm therefore fixes those at canonical values; the custom arm exercises them.
+The standard arm uses six FAA presets. For custom subjects the wrapper adjusts selected pressures and flows according to the dehydration tier. These are programmed assumptions. The external-profile routine [`custom()`](../../src/cgem.f#L1379-L1547) reads the G-tolerance multiplier but leaves its outputs unchanged. Only the separate internal centrifuge summaries scale time to unconsciousness by that multiplier.
+
+The 1,944 custom rows form **648 groups of three** after matching on maneuver, dehydration level, suit pressure and coverage, AGSM effectiveness and pressure breathing. Within every group all five surrogate targets agree across the three multiplier values, including censored events. These are repeated simulations of the same effective settings. The [model card](../models/emulator_card.md#repeated-custom-inputs) quantifies how often this places equivalent settings on both sides of the evaluation split.
 
 **What does each instance consist of?** A flat row with the following column families:
 
@@ -37,6 +39,19 @@ The two arms exist because the Fortran model overrides subject physiology to the
 - *CGEM event-time scalars* (the regression targets): `time_to_greyout_s`, `time_to_blackout_s`, `time_to_gloc_s` (all nullable), and the matching binary flags `event_greyout`, `event_blackout`, `event_gloc`.
 - *Time-series-derived statistics*: `{hlap, c_bank, bo_bank, f_con, f_vis, f_bo, g_eff}_{min,max,mean,final}`.
 - *Status*: `status` ∈ {`ok`, `error`}; `error_msg`; `num_samples`.
+
+### Interpreting retinal flow and time
+
+The frozen v1 file contains a historical reversal in eight retinal flow columns. The native table follows [FAA CGEM User Guide, Appendix C](../OAM202305(User_Guide).md#appendix-c-sample-output-vertical-eight-maneuver) and [the native output statements](../../src/cgem.f#L1495-L1545). These flow variables incorporate the model's oxygen adjustment. The surrogate targets are independent of these column names.
+
+| Physiological channel | Native column | Frozen v1 statistic prefix | New decoder prefix |
+|---|---|---|---|
+| Peripheral vision, onset of visual symptoms | `F_Vis` (FOG) | `f_bo_` | `f_vis_` |
+| Central vision, blackout | `F_BO` (FON) | `f_vis_` | `f_bo_` |
+
+Apply this mapping to `min`, `max`, `mean` and `final` only. The blackout bank and event flags retain their original meanings. The means weight native rows equally, including transition rows, so they depend on sampling cadence.
+
+For catalog simulations the original generator adds a 1 ms step whenever the requested load changes. The feature `profile_duration_s` sums the specified hold times. The native API's `duration_s` includes the extra steps. CGEM emits the G and bank states just before it integrates each whole-second step, then emits any state transitions at their actual elapsed milliseconds. The last observation can precede the end of the exposure.
 
 **Are there missing values?** Event-time scalars are `None` (parquet `null`) when the event did not occur during the maneuver. This is **not** missingness — it is right-censoring and is the rationale for the two-stage classifier-then-regressor pattern documented in `docs/architecture/ML_LAYER.md`.
 
@@ -62,15 +77,33 @@ The two arms exist because the Fortran model overrides subject physiology to the
 
 ## Reproducibility
 
-The dataset is fully reproducible from:
+Reproduction depends on the following inputs.
 
 1. The compiled CGEM binary, hashed by SHA-256 at generation time and written to `*.meta.json` (`binary_sha256` field).
 2. The `aerobatic_profiles` and `maneuvers_catalog` modules at the same commit as the generator.
 3. The master seed (default 42).
 4. The package version (recorded as `cgem_ext.__version__`).
 5. The tier definitions (`DEHYDRATION_LEVELS`, `COUNTERMEASURES_LEVELS`, `G_TOLERANCE_TIERS`, `WHO_PROFILES` — all written to `*.meta.json`).
+6. The output decoder. New sidecars record `custom_output_decoder: custom-v2`. The archived v1 sidecar predates this field.
 
-Re-running `python -m cgem_ext.data.generate_dataset --seed 42` against the same compiled binary produces an identical parquet (verified by `tests/test_data.py::test_generator_is_deterministic`).
+The following check replays the grid to a separate path and compares all values by row ID. Run it in the repository root. On Python 3.12.16, pandas 2.2.3 and the Linux binary with SHA-256 `a6f57c67616b78f5fee757cb066f356bd8ea9856cd1a941cc304c343334b7da7`, all 3,240 rows succeeded. The columns matched exactly after exchanging the eight historical retinal labels in memory. The frozen file remains unchanged.
+
+```sh
+python -m cgem_ext.data.generate_dataset --seed 42 --workers 3 --output replay.parquet
+```
+
+```python
+import pandas as pd
+
+frozen = pd.read_parquet("data/datasets/cgem_synthetic_v1.parquet").set_index("row_id").sort_index()
+replay = pd.read_parquet("replay.parquet").set_index("row_id").sort_index()
+rename = {
+    f"{old}_{stat}": f"{new}_{stat}"
+    for old, new in [("f_bo", "f_vis"), ("f_vis", "f_bo")]
+    for stat in ("min", "max", "mean", "final")
+}
+pd.testing.assert_frame_equal(frozen, replay.rename(columns=rename)[frozen.columns], check_exact=True)
+```
 
 ---
 
@@ -109,8 +142,8 @@ Re-running `python -m cgem_ext.data.generate_dataset --seed 42` against the same
 ## Limitations
 
 - **Synthetic only** — the dataset reproduces a validated FAA model. It does **not** validate against centrifuge or in-flight physiological data. This is the explicit subject of paper 2 and paper 3 follow-ups.
-- **Standard arm undervaries** the dehydration and G-tolerance knobs because the Fortran model ignores them when `who_profile` is set. The surrogate naturally learns this constraint from the custom-arm rows.
-- **Censored events** — many maneuver / pilot combinations do not trigger greyout/blackout/G-LOC. The censoring rate per target is reported in the sidecar metadata. Downstream models handle censoring via the two-stage pattern.
+- **Repeated custom settings** increase the number of rows per effective condition. Grouped evaluation helps assess transfer to unseen maneuver profiles.
+- **Censored events** — many maneuver / pilot combinations do not trigger greyout/blackout/G-LOC. Each target's `event_*` flag identifies the observed events. Downstream models handle censoring via the two-stage pattern.
 - **No instrumentation noise** — outputs are deterministic given inputs. Real centrifuge data carries noise that this dataset does not capture.
 - **Six FAA presets only** — the custom arm exposes physiological variation but is bounded by the parameter ranges of `PilotConfig`. Out-of-range pilots (extreme age, unusual anthropometrics) are out of distribution and should be flagged by the OOD detector.
 

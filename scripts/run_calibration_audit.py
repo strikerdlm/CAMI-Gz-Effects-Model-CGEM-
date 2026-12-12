@@ -57,6 +57,34 @@ def _summarize(
     }
 
 
+def custom_input_overlap(train: pd.DataFrame, cal: pd.DataFrame, test: pd.DataFrame) -> dict:
+    """Count repeated custom-arm settings in the external-profile grid.
+
+    custom() reads gtm but only the internal centrifuge summary uses it.
+    Match physical inputs before looking at any outcomes. Then check for
+    discordant targets within each set of distinct multiplier tiers.
+    """
+    inputs = [
+        "maneuver", "dehydration_level", "gsuit_max_psi",
+        "gsuit_coverage_fraction", "agsm_effectiveness", "pbg_max_mmhg",
+    ]
+    parts = [part.loc[part["arm"] == "custom"] for part in (train, cal, test)]
+    if any(part[inputs].isna().any().any() for part in parts):
+        raise ValueError("Custom input matching requires complete settings")
+    keys = [pd.MultiIndex.from_frame(part[inputs]) for part in parts]
+    grouped = pd.concat(parts).groupby(inputs, sort=False)
+    repeated = grouped["g_tolerance_multiplier"].nunique() > 1
+    unique_counts = grouped[[spec.name for spec in TARGETS]].nunique(dropna=False)
+    return {
+        "matching_inputs": inputs,
+        "custom_rows_train_calibration_test": list(map(len, parts)),
+        "groups_with_multiple_multipliers": int(repeated.sum()),
+        "groups_with_discordant_targets": int((repeated & unique_counts.gt(1).any(axis=1)).sum()),
+        "calibration_rows_matching_training_inputs": int(keys[1].isin(keys[0]).sum()),
+        "test_rows_matching_training_inputs": int(keys[2].isin(keys[0]).sum()),
+    }
+
+
 def evaluate(train: pd.DataFrame, cal: pd.DataFrame, test: pd.DataFrame) -> dict:
     by_target = {}
     for spec in TARGETS:
@@ -105,6 +133,7 @@ def evaluate(train: pd.DataFrame, cal: pd.DataFrame, test: pd.DataFrame) -> dict
             "train_test": len(ids[0] & ids[2]),
             "calibration_test": len(ids[1] & ids[2]),
         },
+        "custom_input_overlap": custom_input_overlap(train, cal, test),
         "targets": by_target,
     }
 

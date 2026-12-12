@@ -779,6 +779,7 @@
           },
           "g_tolerance_multiplier": {
             "default": 1.0,
+            "description": "Legacy surrogate feature. The native external-profile calculation leaves this multiplier inactive.",
             "maximum": 2.0,
             "minimum": 0.5,
             "title": "G Tolerance Multiplier",
@@ -817,7 +818,7 @@
               }
             ],
             "default": 2,
-            "description": "FAA standard subject 1..6, or None for a custom subject (custom-arm path that exercises g_tolerance_multiplier and dehydration_level).",
+            "description": "FAA standard subject 1..6, or None for a custom subject with the wrapper's dehydration adjustment.",
             "title": "Who Profile"
           }
         },

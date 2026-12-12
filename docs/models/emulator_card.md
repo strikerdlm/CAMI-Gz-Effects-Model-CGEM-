@@ -8,7 +8,7 @@ This card follows the framework of Mitchell *et al.* 2019, [*Model Cards for Mod
 
 ## Intended use
 
-- **Primary**: emulate CGEM ~10⁵× faster than direct subprocess invocation. Backs the FastAPI `/predict` endpoint and the parametric `/sweep` endpoint.
+- The surrogate provides fast CGEM estimates for the FastAPI `/predict` and `/sweep` endpoints. See the single-row timing comparison below.
 - **Secondary**: drive the SALib Sobol study in Phase 4 (sensitivity rankings would otherwise be intractable on the Fortran subprocess).
 - **Operational pattern**: each prediction is paired with the OOD `is_in_envelope` flag (`cgem_ext.ood`) and a Mondrian conformal interval. Downstream consumers should display all three: the point estimate, the interval, and the OOD flag. **The surrogate is not a substitute for direct CGEM** when an authoritative answer is required — that's what `/run-cgem` is for.
 - **Not for**: clinical decision-making on a real pilot. Synthetic-only validation; centrifuge validation is paper 3.
@@ -57,6 +57,25 @@ A formal Optuna search is deferred to `scripts/optuna_search.py` (Phase-3 polish
 - Datasheet: `docs/data/datasheet.md`.
 - Train/val/test split: 70/15/15 stratified by `maneuver_category`, master seed 42 (`cgem_ext.data.splits.stratified_split`).
 
+### Repeated custom inputs
+
+The [frozen dataset](../data/datasheet.md) includes three values of `g_tolerance_multiplier` per custom condition. The native external-profile calculation leaves this feature inactive. Replaying the 3,240-row grid reproduced every target after the native decoder correction. The eight statistics for the two retinal channels changed labels as described in the datasheet.
+
+To measure the overlap, run the following from the repository root and read `custom_input_overlap` for each split.
+
+```sh
+python -m scripts.run_calibration_audit > calibration_audit.json
+```
+
+At seed 42, matching used maneuver, dehydration, suit pressure and coverage, AGSM and pressure breathing. The five targets agreed in all 648 groups with multiple multiplier tiers. The table counts custom rows whose effective input settings were present in training. Each denominator is the number of custom rows in that partition.
+
+| Partition method | Calibration matches | Test matches |
+|---|---:|---:|
+| Production row split | 265 / 301 | 250 / 283 |
+| Separate maneuver IDs | 0 / 297 | 0 / 297 |
+
+The production test set contains 487 rows in total, including the 250 matches. Its scores describe interpolation on a grid with repeated settings. For transfer to a new maneuver, consult the [maneuver-disjoint sensitivity analysis](interval_calibration_audit.md). It uses a single partition and has too few calibration events for blackout and G-LOC time intervals. These evaluations describe reproduction of the synthetic model.
+
 ---
 
 ## Performance
@@ -71,7 +90,7 @@ Numbers below are reproduced by `tests/test_surrogate.py::test_*_surrogate_meets
 | `time_to_blackout_s` (event = blackout occurred) | 0.999 |
 | `time_to_gloc_s` (event = G-LOC occurred) | 0.996 |
 
-The classifier is essentially perfect across all three event flags; the synthetic dataset is deterministic so this is unsurprising.
+Every maneuver ID appears in each production partition. The high AUROCs describe discrimination within that grid.
 
 ### Regressor stage
 
@@ -89,7 +108,7 @@ The RandomForest baseline R² values for censored targets are *negative* on the 
 
 ### Mondrian conformal coverage
 
-Empirical coverage of the 95% Mondrian split-conformal interval on the held-out test split, calibrated on the val split:
+Historical empirical coverage of the 95% Mondrian intervals follows. The [current calibration audit](interval_calibration_audit.md) reports exact-rank refits using XGBoost 3.4.1, including 470/487 for heart-level pressure and 467/487 for consciousness reserve on the production split.
 
 | Target | Empirical coverage | Within ±5pp of nominal? |
 |---|---|---|
@@ -97,7 +116,7 @@ Empirical coverage of the 95% Mondrian split-conformal interval on the held-out 
 | `c_bank_min` | 0.949 | ✅ |
 | `time_to_greyout_s` (event=1 cal+test) | 1.000 | ✅ (over-coverage) |
 | `time_to_blackout_s` (event=1 cal+test) | 1.000 | ✅ (over-coverage) |
-| `time_to_gloc_s` (event=1 cal+test) | 0.861 | ⚠️ (5pp under nominal) |
+| `time_to_gloc_s` (event=1 cal+test) | 0.861 | 8.9 percentage points below nominal |
 
 Per-stratum coverage tables are reproducible via `cp.coverage(...)` and live in the test outputs; they will be reported as supplementary in paper 1.
 
@@ -118,7 +137,7 @@ Real-world impact: a 10⁴-sample Saltelli Sobol study (Phase 4) takes seconds v
 - **`time_to_gloc_s` regressor is the weakest** (R² = 0.82, RMSE = 1.14 s). Errors of ±1 s on a G-LOC time prediction can be operationally significant.
 - **Conformal under-coverage on `time_to_gloc_s`** (0.86 vs nominal 0.95). The interval is too narrow for the long tail of the conditional time distribution; future work: heteroscedastic conformal (Romano et al. 2019) instead of Mondrian.
 - **Monotonicity priors are local**. XGBoost enforces monotonicity for individual feature changes, holding others fixed. Real interaction effects (e.g. dehydration shifts the AGSM monotone direction) are not encoded.
-- **Six FAA pilot presets only**. The surrogate generalises to the custom-arm `g_tolerance_multiplier ∈ {0.85, 1.00, 1.15}` but extrapolates poorly outside that range. The OOD detector flags such inputs.
+- **Inactive multiplier**. The model retains the historical `g_tolerance_multiplier` input. Any sensitivity of the surrogate to this setting reflects the fit or its constraints. The external-profile simulation gives identical outcomes across the three recorded values.
 - **Fixed feature space**. Adding HRV inputs from paper 3 will require a new model version with its own card.
 
 ---
@@ -135,6 +154,7 @@ Real-world impact: a 10⁴-sample Saltelli Sobol study (Phase 4) takes seconds v
 ## How to reproduce
 
 ```python
+from sklearn.metrics import roc_auc_score
 from cgem_ext.data.splits import stratified_split
 from cgem_ext.surrogate import (
     MondrianSplitConformal, XGBSurrogate, TwoStageXGBSurrogate,
@@ -158,7 +178,7 @@ print("Coverage:", cp.coverage(
     test_strata=test_df["maneuver_category"],
 ))
 
-# Censored target — predict expected time + classifier probability
+# Censored target — assess the event classifier
 two = TwoStageXGBSurrogate("time_to_gloc_s").fit(train_df)
 print("AUROC:", roc_auc_score(test_df["event_gloc"],
                               two.predict_event_probability(test_df)))

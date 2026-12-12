@@ -1,9 +1,4 @@
-"""New generated-trace adapter; legacy wrapper signatures/behaviour unchanged.
-
-CGEM custom() emits two formats using the same numeric layout. Unchanged
-flags and the next ordered second identify periodic rows; changed flags
-identify millisecond transition rows, including events before one second.
-"""
+"""Generated flight traces share native output decoding with catalog profiles."""
 
 import hashlib
 import math
@@ -41,91 +36,36 @@ def trace_to_ramps(times_s: list[float], gz: list[float]) -> list[tuple[float, i
 
 
 def parse_output(path: Path, scenario: str, pilot_label: str, duration_s: float) -> CGEMRunResponse:
-    next_periodic = 1
-    previous_flags: tuple[int, ...] = (0, 0, 0)
-    last_time = -1.0
-    samples: dict[float, tuple[list[float], tuple[int, ...]]] = {}
-    event_times: list[float | None] = [None, None, None]
-    if path.stat().st_size > 8_000_000:
-        raise ValueError("CGEM output exceeds the bounded adapter output size.")
-    for line in path.read_text().splitlines():
-        parts = line.split()
-        if len(parts) != 12:
-            continue
-        try:
-            values = [float(v) for v in parts]
-        except ValueError:
-            # Ignore text headers; numeric rows containing overflow are invalid.
-            try:
-                float(parts[0])
-            except ValueError:
-                continue
-            raise ValueError("CGEM produced a non-numeric/overflow physiology row.") from None
-        if not all(math.isfinite(v) for v in values):
-            raise ValueError("CGEM produced non-finite physiology.")
-        flags = tuple(int(v) for v in values[9:])
-        if any(v not in (0, 1, 2) for v in flags) or any(v != int(v) for v in values[9:]):
-            raise ValueError("CGEM produced unsupported state flags.")
-        raw = values[0]
-        if raw != int(raw):
-            raise ValueError("CGEM timestamp must be an integer.")
-        if flags == previous_flags and raw == next_periodic:
-            # The Fortran increments totalt, prints old physiology, then integrates.
-            t = round(raw - 0.001, 3)
-            next_periodic += 1
-        elif flags != previous_flags:
-            t = raw / 1000.0
-            if t > next_periodic:
-                raise ValueError("CGEM output skipped a required periodic sample.")
-        else:
-            raise ValueError(
-                "Cannot disambiguate CGEM timestamp from ordered cadence and flag transitions."
-            )
-        if t < last_time - 1e-9 or t < 0 or t > duration_s + 1e-9:
-            raise ValueError("CGEM output has an out-of-order or out-of-range timestamp.")
-        for i, (old, new) in enumerate(zip(previous_flags, flags, strict=True)):
-            if new == 1 and old != 1 and event_times[i] is None:
-                event_times[i] = t
-        # Periodic samples can repeat a transition at .999. Keep the earlier
-        # transition unless a later transition at the same time supersedes it.
-        if t not in samples or flags != previous_flags:
-            samples[t] = (values, flags)
-        previous_flags = flags
-        last_time = t
-    if next_periodic != math.floor(duration_s) + 1:
-        raise ValueError("CGEM output is missing the final expected periodic sample.")
-    if not samples:
+    from cgem_wrapper import _parse_cgem_output
+
+    result = _parse_cgem_output(path, duration_s=duration_s)
+    if not result.times_s:
         raise ValueError(
             "CGEM produced no usable native physiology samples; short traces may end before its first 1 s output."
         )
-    rows = list(samples.values())
-
-    def col(index: int) -> list[float]:
-        return [v[index] for v, _ in rows]
-
     data = CGEMRunData.model_validate(
         dict(
-            Time_s=list(samples),
-            G=col(1),
-            G_eff=col(2),
-            c_bank_s=col(3),
-            F_con_dl_per_min=col(4),
-            F_vis_dl_per_min=col(5),
-            F_bo_dl_per_min=col(6),
-            bo_bank_s=col(7),
-            HLAP_mmHg=col(8),
-            Conscious=[f[0] for _, f in rows],
-            Greyout=[f[1] for _, f in rows],
-            Blackout=[f[2] for _, f in rows],
+            Time_s=result.times_s,
+            G=result.g_values,
+            G_eff=result.geff_values,
+            c_bank_s=result.c_bank_values,
+            F_con_dl_per_min=result.f_con_values,
+            F_vis_dl_per_min=result.f_vis_values,
+            F_bo_dl_per_min=result.f_bo_values,
+            bo_bank_s=result.bo_bank_values,
+            HLAP_mmHg=result.hlap_values,
+            Conscious=result.flags_n2,
+            Greyout=result.flags_ne2,
+            Blackout=result.flags_non2,
         )
     )
     return CGEMRunResponse(
         maneuver=scenario,
         pilot_profile=pilot_label,
         duration_s=duration_s,
-        time_to_gloc_s=event_times[0],
-        time_to_greyout_s=event_times[1],
-        time_to_blackout_s=event_times[2],
+        time_to_gloc_s=result.time_to_gloc_s,
+        time_to_greyout_s=result.time_to_greyout_s,
+        time_to_blackout_s=result.time_to_blackout_s,
         data=data,
     )
 

@@ -57,10 +57,13 @@ class PilotConfigRequest(BaseModel):
         ge=1,
         le=6,
         description="FAA standard subject 1..6, or None for a custom subject "
-                    "(custom-arm path that exercises g_tolerance_multiplier "
-                    "and dehydration_level).",
+                    "with the wrapper's dehydration adjustment.",
     )
-    g_tolerance_multiplier: float = Field(default=1.0, ge=0.5, le=2.0)
+    g_tolerance_multiplier: float = Field(
+        default=1.0, ge=0.5, le=2.0,
+        description="Legacy surrogate feature. The native external-profile "
+                    "calculation leaves this multiplier inactive.",
+    )
     dehydration_level: float = Field(default=0.0, ge=0.0, le=1.0)
     countermeasures_label: Literal["none", "agsm", "suit_agsm"] = Field(
         default="none",
