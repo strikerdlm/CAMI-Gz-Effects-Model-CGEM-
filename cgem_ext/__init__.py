@@ -9,11 +9,10 @@ G-Effects Model (CGEM, AAM-631) with an ML augmentation layer:
 - ``cgem_ext.sensitivity``  global sensitivity analysis (Sobol, Morris)
 - ``cgem_ext.api``          FastAPI service exposing the above
 
-The validated Fortran physiology core (``src/cgem.f``) and its subprocess
-wrapper (``cgem_wrapper.py``) are *not* modified by this package. Anything
-inside ``cgem_ext`` is additive; anything outside it is preserved as-is so
-downstream consumers (notably ``pulse-sim``'s CGEM bridge) keep working
-through the same import paths they already use.
+The original FAA physiology core (``src/cgem.f``) is preserved. Catalog
+profiles and generated flights share the external-profile decoder in
+``cgem_wrapper.py``. The Python imports and JSON field names used by
+the ``pulse-sim`` bridge remain stable.
 
 The two upstream symbols that pulse-sim and other consumers depend on
 are re-exported here so callers can use one stable import path:

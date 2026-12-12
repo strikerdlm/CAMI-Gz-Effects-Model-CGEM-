@@ -52,8 +52,8 @@ ASSUMPTIONS = [
     "Powered vertical maneuvers use full power climbing and reduce power descending; trajectories are not forced to close.",
     "CGEM uses signed body-normal Gz only; longitudinal/lateral specific force and vestibular effects are not modelled.",
     "CGEM native periodic rows are at integer seconds minus 0.001 s (written before integration); event rows are milliseconds after integration. No synthetic physiology at t=0.",
-    "Physiology flags: 0 normal, 1 loss, 2 recovery. No surrogate confidence intervals apply to these generated trajectories.",
-    "Standard WHO profiles ignore dehydration and tolerance-multiplier subject overrides; custom WHO=None uses wrapper conventions.",
+    "CGEM counters map to 0 baseline, 1 loss, 2 restored function. These are model states. Surrogate intervals apply separately.",
+    "Only custom subjects use the wrapper's dehydration adjustment. CGEM external profiles leave the G-tolerance multiplier inactive.",
     "CGEM axial onset validation ceiling is approximately 10 G/s; this aircraft model is a separate estimated envelope.",
 ]
 

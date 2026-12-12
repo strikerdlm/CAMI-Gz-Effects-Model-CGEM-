@@ -271,6 +271,7 @@ export function calculateHistogram(
 
   const min = Math.min(...values);
   const max = Math.max(...values);
+  if (min === max) return { labels: [String(min)], counts: [values.length] };
   const binWidth = (max - min) / bins;
 
   const counts = new Array(bins).fill(0);

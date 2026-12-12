@@ -138,6 +138,8 @@ export interface PilotConfig {
  * CGEM simulation result
  */
 export interface CGEMResult {
+  /** Integration endpoint in seconds, including the tail after the final sample. */
+  duration_s?: number;
   /** Time to greyout onset (seconds), null if not reached */
   time_to_greyout_s: number | null;
   /** Time to blackout onset (seconds), null if not reached */
@@ -149,14 +151,14 @@ export interface CGEMResult {
   times_s: number[];
   /** G-force values at each timestamp */
   g_values: number[];
-  /** Effective G values accounting for countermeasures */
+  /** CGEM flow calculation uses the magnitude of signed Gz */
   geff_values: number[];
   
-  /** Consciousness flag (0=conscious, 1=unconscious) */
+  /** Consciousness (0=baseline, 1=loss, 2=recovered) */
   flags_n2: number[];
-  /** Vision flag (0=normal, 1=impaired) */
+  /** Peripheral vision (0=baseline, 1=loss, 2=recovered) */
   flags_ne2: number[];
-  /** Blackout flag (0=no blackout, 1=blackout) */
+  /** Central vision (0=baseline, 1=loss, 2=recovered) */
   flags_non2: number[];
   
   /** Consciousness reserve bank values */
@@ -166,9 +168,9 @@ export interface CGEMResult {
   
   /** Cerebral blood flow for consciousness */
   f_con_values: number[];
-  /** Retinal blood flow (central vision) */
+  /** Modeled flow for peripheral vision */
   f_vis_values: number[];
-  /** Retinal blood flow (peripheral vision) */
+  /** Modeled flow for central vision */
   f_bo_values: number[];
   
   /** Heart-level arterial pressure (mmHg) */

@@ -11,6 +11,13 @@ extension-layer level (the upstream CGEM software DOI is fixed, see README).
 
 ## [Unreleased]
 
+### Flight replay and native physiology (2026-12-11)
+
+- Corrected the peripheral and central vision flow assignments in catalog runs. Both simulation routes now decode native periodic rows, millisecond transitions and repeated loss and recovery cycles consistently. Catalog duration includes the integration steps after the last reported sample.
+- Added a [replay check](docs/data/datasheet.md#reproducibility) for the historical retinal summary labels and an [audit of repeated custom inputs](docs/models/emulator_card.md#repeated-custom-inputs). Preserved the original dataset, FAA executable and wire fields.
+- Corrected the dashboard’s consciousness polarity and recovered states. Loss durations now use actual time spans. The dashboard can export the submitted request and native result as JSON.
+- Added a [vision demo](frontend/FLIGHT_SIMULATOR.md#replaying-visual-symptoms), independent event tracks, synchronized cockpit cues, revised primary flight instruments, integrated propeller motion, a position-matched trail and a responsive overview with a local video preview.
+
 ### Phase 0 trust-contract hardening (2026-07-12)
 
 - Canonicalized named-versus-inline maneuver inference. Registered IDs now

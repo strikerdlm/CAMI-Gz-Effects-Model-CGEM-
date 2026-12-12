@@ -14,6 +14,8 @@ from aerobatic_profiles import Sample, load_profile
 
 
 BASE_GLOC_INP = Path(__file__).resolve().parent / "gloc_inp.dat"
+# Saved in dataset sidecars so new summaries can be distinguished from frozen v1.
+CUSTOM_OUTPUT_DECODER = "custom-v2"
 
 
 def _positive_float_env(name: str, default: float) -> float:
@@ -72,6 +74,7 @@ class CGEMResult:
     times_s: Optional[List[float]] = None
     g_values: Optional[List[float]] = None
     geff_values: Optional[List[float]] = None
+    # Native transition counts are folded by parity: 0 baseline, 1 loss, 2 restored.
     flags_n2: Optional[List[int]] = None  # consciousness flag
     flags_ne2: Optional[List[int]] = None  # vision flag (greyout)
     flags_non2: Optional[List[int]] = None  # blackout flag
@@ -79,10 +82,13 @@ class CGEMResult:
     # Additional time-series (if available from custom() output)
     c_bank_values: Optional[List[float]] = None  # consciousness bank (boc)
     f_con_values: Optional[List[float]] = None   # cerebral flow for consciousness (F)
-    f_vis_values: Optional[List[float]] = None   # flow to retina central (FON)
-    f_bo_values: Optional[List[float]] = None    # flow to retina top (FOG)
+    f_vis_values: Optional[List[float]] = None   # peripheral visual flow (FOG)
+    f_bo_values: Optional[List[float]] = None    # central visual flow (FON)
     bo_bank_values: Optional[List[float]] = None # blackout bank (bonoc)
     hlap_values: Optional[List[float]] = None    # heart-level mean arterial pressure (HLAP)
+    # Time integrated by custom(), including the catalog's 1 ms steps.
+    # This can extend beyond the final emitted sample (last_time_s).
+    duration_s: Optional[float] = None
 
 
 @dataclass(frozen=True)
@@ -402,118 +408,107 @@ def _run_cgem(temp_dir: Path) -> None:
     )
 
 
-def _parse_cgem_output(out_path: Path) -> CGEMResult:
-    """Parse CGEM custom() output file to find event times and last snapshot.
+def _parse_cgem_output(out_path: Path, *, duration_s: Optional[float] = None) -> CGEMResult:
+    """Decode the FAA external-profile table (User Guide, Appendix C).
 
-    Output rows (format 700):
-    time_ms, G, Geff, boc, F, FOG, FON, bonoc, HLAP, n2, ne2, non2
+    src/cgem.f custom() writes format 700 twice. Periodic rows use whole
+    seconds before that millisecond's G and bank updates. Transition rows
+    use elapsed milliseconds after integration. bankbal/eyebbal increment
+    a counter on *every* change, so odd means impaired and positive even
+    means restored. Keep the first observed loss time for each counter.
     """
-    t_grey: Optional[float] = None
-    t_black: Optional[float] = None
-    t_gloc: Optional[float] = None
+    next_second = 1
+    previous = (0, 0, 0)
+    last_ms = -1
+    samples: dict[int, tuple[list[float], tuple[int, ...]]] = {}
+    onsets: list[float | None] = [None, None, None]
+    if out_path.stat().st_size > 8_000_000:
+        raise ValueError("CGEM output exceeds the bounded adapter output size.")
 
-    last_time_s: Optional[float] = None
-    last_g: Optional[float] = None
-    last_geff: Optional[float] = None
+    in_table = False
+    for line in out_path.read_text().splitlines():
+        parts = line.split()
+        if not parts:
+            continue
+        if not in_table:
+            if parts[:3] == ["Time", "G", "Geff"]:
+                in_table = True
+                continue
+            # The native subject preamble and the internal centrifuge-mode
+            # summary are separate formats. Headerless test rows are valid.
+            if len(parts) != 12 or not parts[0].isnumeric():
+                continue
+            in_table = True
+        if len(parts) != 12 and len(line) == 86:
+            # FORMAT(1i12,2f7.3,6f8.3,3i4) can join adjacent full fields.
+            edges = (0, 12, 19, 26, 34, 42, 50, 58, 66, 74, 78, 82, 86)
+            parts = [line[a:b] for a, b in zip(edges[:-1], edges[1:], strict=True)]
+        if len(parts) != 12:
+            raise ValueError("CGEM produced an incomplete physiology row.")
+        try:
+            values = [float(v) for v in parts]
+        except ValueError:
+            raise ValueError("CGEM produced a non-numeric/overflow physiology row.") from None
+        if not all(math.isfinite(v) for v in values):
+            raise ValueError("CGEM produced non-finite physiology.")
+        if not values[0].is_integer() or values[0] <= 0:
+            raise ValueError("CGEM timestamp must be a positive integer.")
+        raw = int(values[0])
+        counters = (int(values[9]), int(values[10]), int(values[11]))
+        if any(v != int(v) for v in values[9:]) or any(
+            new - old not in (0, 1) for old, new in zip(previous, counters, strict=True)
+        ):
+            raise ValueError("CGEM produced a missing or invalid state transition.")
+        changed = counters != previous
+        if changed:
+            ms = raw
+            if ms >= next_second * 1000:
+                raise ValueError("CGEM output skipped a required periodic sample.")
+        elif raw == next_second:
+            ms = raw * 1000 - 1
+            next_second += 1
+        else:
+            raise ValueError("CGEM output has an unexpected periodic timestamp.")
+        if ms < last_ms or (duration_s is not None and ms / 1000 > duration_s):
+            raise ValueError("CGEM output has an out-of-order or out-of-range timestamp.")
+        for i, count in enumerate(counters):
+            if count % 2 and onsets[i] is None:
+                onsets[i] = ms / 1000
+        # At .999 s the periodic row can repeat a just-recorded transition.
+        # Preserve that exact transition, with one sample per timestamp.
+        if changed or ms not in samples:
+            flags = tuple(0 if c == 0 else 1 if c % 2 else 2 for c in counters)
+            samples[ms] = (values, flags)
+        previous = counters
+        last_ms = ms
 
-    prev_flags: Optional[Tuple[int, int, int]] = None
+    if duration_s is not None and next_second != math.floor(duration_s) + 1:
+        raise ValueError("CGEM output is missing the final expected periodic sample.")
+    rows = list(samples.values())
 
-    # Full series
-    times_s: List[float] = []
-    g_values: List[float] = []
-    geff_values: List[float] = []
-    flags_n2: List[int] = []
-    flags_ne2: List[int] = []
-    flags_non2: List[int] = []
-
-    # Additional series
-    c_bank_values: List[float] = []
-    f_con_values: List[float] = []
-    f_vis_values: List[float] = []
-    f_bo_values: List[float] = []
-    bo_bank_values: List[float] = []
-    hlap_values: List[float] = []
-
-    with out_path.open("r", encoding="utf-8", errors="ignore") as f:
-        for line in f:
-            parts = line.strip().split()
-            # Heuristic: data lines are mostly numeric and fairly long
-            if len(parts) >= 12:
-                try:
-                    # First field could be seconds (ttot) or ms (totalt) depending on context
-                    t_raw = float(parts[0])
-                    g = float(parts[1])
-                    geff = float(parts[2])
-                    # Extract middle fields if present (custom() format 700: time, G, Geff, boc, F, FOG, FON, bonoc, HLAP, n2, ne2, non2)
-                    boc = float(parts[3]) if len(parts) > 3 else float('nan')
-                    f_con = float(parts[4]) if len(parts) > 4 else float('nan')
-                    f_bog = float(parts[5]) if len(parts) > 5 else float('nan')
-                    f_on = float(parts[6]) if len(parts) > 6 else float('nan')
-                    bo_bank = float(parts[7]) if len(parts) > 7 else float('nan')
-                    hlap = float(parts[8]) if len(parts) > 8 else float('nan')
-                    # Last 3 integers are flags
-                    n2 = int(parts[-3])  # conscious state
-                    ne2 = int(parts[-2])  # vision
-                    non2 = int(parts[-1])  # blackout
-                except Exception:
-                    continue
-
-                # Normalize time to seconds (heuristic)
-                t_sec = t_raw / 1000.0 if t_raw > 100.0 else t_raw
-
-                # Append series
-                times_s.append(t_sec)
-                g_values.append(g)
-                geff_values.append(geff)
-                flags_n2.append(n2)
-                flags_ne2.append(ne2)
-                flags_non2.append(non2)
-
-                # Append additional series (use NaN-safe conversion)
-                c_bank_values.append(boc)
-                f_con_values.append(f_con)
-                f_bo_values.append(f_bog)
-                f_vis_values.append(f_on)
-                bo_bank_values.append(bo_bank)
-                hlap_values.append(hlap)
-
-                # Keep last snapshot (prefer larger time)
-                last_time_s = t_sec if t_sec > (last_time_s or -1.0) else last_time_s
-                if last_time_s == t_sec:
-                    last_g = g
-                    last_geff = geff
-
-                if prev_flags is None:
-                    prev_flags = (n2, ne2, non2)
-                else:
-                    pn2, pne2, pnon2 = prev_flags
-                    if t_gloc is None and pn2 == 0 and n2 == 1:
-                        t_gloc = t_sec
-                    if t_grey is None and pne2 == 0 and ne2 == 1:
-                        t_grey = t_sec
-                    if t_black is None and pnon2 == 0 and non2 == 1:
-                        t_black = t_sec
-                    prev_flags = (n2, ne2, non2)
+    def col(index: int) -> list[float]:
+        return [values[index] for values, _ in rows]
 
     return CGEMResult(
-        time_to_greyout_s=t_grey,
-        time_to_blackout_s=t_black,
-        time_to_gloc_s=t_gloc,
-        last_time_s=last_time_s,
-        last_g=last_g,
-        last_geff=last_geff,
-        times_s=times_s,
-        g_values=g_values,
-        geff_values=geff_values,
-        flags_n2=flags_n2,
-        flags_ne2=flags_ne2,
-        flags_non2=flags_non2,
-        c_bank_values=c_bank_values,
-        f_con_values=f_con_values,
-        f_vis_values=f_vis_values,
-        f_bo_values=f_bo_values,
-        bo_bank_values=bo_bank_values,
-        hlap_values=hlap_values,
+        time_to_gloc_s=onsets[0],
+        time_to_greyout_s=onsets[1],
+        time_to_blackout_s=onsets[2],
+        last_time_s=last_ms / 1000 if rows else None,
+        last_g=rows[-1][0][1] if rows else None,
+        last_geff=rows[-1][0][2] if rows else None,
+        times_s=[ms / 1000 for ms in samples],
+        g_values=col(1),
+        geff_values=col(2),
+        c_bank_values=col(3),
+        f_con_values=col(4),
+        f_vis_values=col(5),  # FOG, greyout
+        f_bo_values=col(6),   # FON, blackout
+        bo_bank_values=col(7),
+        hlap_values=col(8),
+        flags_n2=[flags[0] for _, flags in rows],
+        flags_ne2=[flags[1] for _, flags in rows],
+        flags_non2=[flags[2] for _, flags in rows],
+        duration_s=duration_s,
     )
 
 
@@ -540,7 +535,8 @@ def run_cgem_for_profile(profile_id: str, config: Optional[PilotConfig] = None) 
 
         # Parse output
         out_path = temp_dir / "output.out"
-        result = _parse_cgem_output(out_path)
+        duration_s = sum(ms for _, ms in egp_lines) / 1000
+        result = _parse_cgem_output(out_path, duration_s=duration_s)
         return result, temp_dir
     except Exception:
         # On failure, clean the temp dir and re-raise

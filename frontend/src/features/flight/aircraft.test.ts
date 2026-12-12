@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { createAircraft, EXTRA300_ASSET } from "./aircraft";
+import { createAircraft, EXTRA300_ASSET, fitPropellerSweep } from "./aircraft";
 import { forceVectors, nedToWorld, bodyToWorld } from "./sceneMath";
 import type { FlightFrame } from "./types";
 
@@ -157,6 +157,23 @@ describe("imported aircraft and rendering basis", () => {
         0, 0, 0, 1,
       ]);
     a.dispose();
+  });
+  it("fits the swept disk to the rotating hub and disposes it with the source", async () => {
+    const a = createAircraft(loadSource);
+    a.update(frame, 10.25);
+    await a.ready;
+    fitPropellerSweep(a.root);
+    const sweep = a.root.getObjectByName(
+      "propeller-sweep",
+    ) as THREE.Mesh<THREE.CircleGeometry>;
+    expect(sweep.parent?.name).toBe("propeller");
+    expect(sweep.parent?.rotation.x).toBeCloseTo(Math.PI / 2);
+    expect(sweep.geometry.parameters.radius).toBeCloseTo(1.05, 1);
+    expect(a.root.getObjectByName("propeller-blade-a")?.visible).toBe(false);
+    expect(a.root.getObjectByName("propeller-blade-b")?.visible).toBe(false);
+    const dispose = vi.spyOn(sweep.geometry, "dispose");
+    a.dispose();
+    expect(dispose).toHaveBeenCalledOnce();
   });
   it("disposes owned resources once without disposing another scene's assets or instruments", async () => {
     const source = await loadSource();

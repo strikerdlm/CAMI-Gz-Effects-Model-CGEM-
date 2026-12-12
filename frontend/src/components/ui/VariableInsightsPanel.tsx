@@ -10,7 +10,6 @@ import { Activity, Brain, Eye, Gauge, Shield } from 'lucide-react';
 import { cn } from '../../utils';
 import type { CGEMResult } from '../../types';
 import type { ModelVariableKey } from '../charts/ModelDynamicsChart';
-import { PHYSIOLOGICAL_THRESHOLDS } from '../../utils/constants';
 
 interface VariableInsightsPanelProps {
   result: CGEMResult;
@@ -18,8 +17,6 @@ interface VariableInsightsPanelProps {
   onSelect: (variable: ModelVariableKey) => void;
   className?: string;
 }
-
-type InsightStatus = 'stable' | 'watch' | 'critical';
 
 interface VariableInsight {
   key: ModelVariableKey;
@@ -29,25 +26,9 @@ interface VariableInsight {
   explanation: string;
   primaryValue: string;
   secondaryMetric: string;
-  status: InsightStatus;
+  statistic: 'Minimum' | 'Maximum';
   accentClass: string;
   icon: React.ElementType;
-}
-
-function durationMatching(values: number[], times: number[], predicate: (value: number) => boolean): number {
-  if (values.length < 2 || values.length !== times.length) {
-    return 0;
-  }
-
-  let durationSeconds = 0;
-  for (let i = 0; i < values.length - 1; i++) {
-    if (!predicate(values[i])) {
-      continue;
-    }
-    const dt = Math.max(0, times[i + 1] - times[i]);
-    durationSeconds += dt;
-  }
-  return durationSeconds;
 }
 
 export const VariableInsightsPanel: React.FC<VariableInsightsPanelProps> = ({
@@ -57,51 +38,26 @@ export const VariableInsightsPanel: React.FC<VariableInsightsPanelProps> = ({
   className,
 }) => {
   const insights = useMemo<VariableInsight[]>(() => {
-    const maxGeff = Math.max(...result.geff_values, 0);
-    const geffRiskDuration = durationMatching(
-      result.geff_values,
-      result.times_s,
-      (value) => value >= PHYSIOLOGICAL_THRESHOLDS.greyout_geff
-    );
-
-    const minFlow = Math.min(...result.f_con_values, Number.POSITIVE_INFINITY);
-    const lowFlowDuration = durationMatching(result.f_con_values, result.times_s, (value) => value < 19);
-
-    const maxCBank = Math.max(...result.c_bank_values, 1);
-    const minCBank = Math.min(...result.c_bank_values, maxCBank);
-    const cBankDropPct = ((maxCBank - minCBank) / maxCBank) * 100;
-
-    const maxBOBank = Math.max(...result.bo_bank_values, 1);
-    const minBOBank = Math.min(...result.bo_bank_values, maxBOBank);
-    const boBankDropPct = ((maxBOBank - minBOBank) / maxBOBank) * 100;
-
-    const maxHlap = Math.max(...result.hlap_values, 0);
-    const minHlap = Math.min(...result.hlap_values, 0);
-    const hlapExcursion = maxHlap - minHlap;
-
-    const geffStatus: InsightStatus =
-      maxGeff >= PHYSIOLOGICAL_THRESHOLDS.gloc_geff
-        ? 'critical'
-        : maxGeff >= PHYSIOLOGICAL_THRESHOLDS.blackout_geff
-          ? 'watch'
-          : 'stable';
-
-    const flowStatus: InsightStatus = minFlow < 19 ? 'critical' : minFlow < 25 ? 'watch' : 'stable';
-    const cBankStatus: InsightStatus = minCBank < 0.8 ? 'critical' : cBankDropPct > 60 ? 'watch' : 'stable';
-    const boBankStatus: InsightStatus = minBOBank < 0.8 ? 'critical' : boBankDropPct > 60 ? 'watch' : 'stable';
-    const hlapStatus: InsightStatus = hlapExcursion > 70 ? 'watch' : 'stable';
+    // Sample extrema describe the reported series. The native flags, not a
+    // generic G or flow cutoff, identify modeled visual or conscious loss.
+    const maxGeff = Math.max(...result.geff_values);
+    const minFlow = Math.min(...result.f_con_values);
+    const minCBank = Math.min(...result.c_bank_values);
+    const minBOBank = Math.min(...result.bo_bank_values);
+    const maxHlap = Math.max(...result.hlap_values);
+    const minHlap = Math.min(...result.hlap_values);
 
     return [
       {
         key: 'geff',
         label: 'G_eff',
         unit: 'G',
-        formula: 'G_eff = Gz corrected by physiological response lag',
+        formula: 'G_eff = |Gz| in the CGEM flow calculation',
         explanation:
-          'Effective acceleration loading that maps better to symptom onset than raw Gz alone.',
+          'CGEM uses load magnitude to calculate flow. Check the signed G trace to distinguish a push from a pull.',
         primaryValue: `${maxGeff.toFixed(2)} G`,
-        secondaryMetric: `${geffRiskDuration.toFixed(2)} s above greyout threshold`,
-        status: geffStatus,
+        secondaryMetric: `Signed range ${Math.min(...result.g_values).toFixed(2)} to ${Math.max(...result.g_values).toFixed(2)} G`,
+        statistic: 'Maximum',
         accentClass: 'text-sky-300 border-sky-400/40 bg-sky-500/10',
         icon: Activity,
       },
@@ -109,12 +65,12 @@ export const VariableInsightsPanel: React.FC<VariableInsightsPanelProps> = ({
         key: 'f_con',
         label: 'F_con',
         unit: 'dl/min',
-        formula: 'F_con = cerebral flow supporting consciousness reserve',
+        formula: 'F_con · oxygen-adjusted cerebral flow',
         explanation:
-          'Primary flow variable used to estimate cerebral perfusion sufficiency for sustained consciousness.',
+          'This flow supplies the modeled consciousness reserve. The timing of loss also depends on prior depletion and replenishment.',
         primaryValue: `${minFlow.toFixed(2)} dl/min`,
-        secondaryMetric: `${lowFlowDuration.toFixed(2)} s below 19 dl/min`,
-        status: flowStatus,
+        secondaryMetric: `Maximum ${Math.max(...result.f_con_values).toFixed(2)} dl/min`,
+        statistic: 'Minimum',
         accentClass: 'text-emerald-300 border-emerald-400/40 bg-emerald-500/10',
         icon: Brain,
       },
@@ -122,12 +78,12 @@ export const VariableInsightsPanel: React.FC<VariableInsightsPanelProps> = ({
         key: 'c_bank',
         label: 'C_bank',
         unit: 's',
-        formula: 'C_bank(t+dt) = C_bank(t) - depletion + recovery',
+        formula: 'C_bank · consciousness reserve',
         explanation:
-          'Consciousness reserve buffer in seconds; once near zero, G-LOC probability sharply increases.',
+          'CGEM reports loss when this reserve is exhausted and recovery when the reserve refills. Use the flags to time those transitions.',
         primaryValue: `${minCBank.toFixed(2)} s`,
-        secondaryMetric: `${cBankDropPct.toFixed(1)}% reserve consumed`,
-        status: cBankStatus,
+        secondaryMetric: `Maximum ${Math.max(...result.c_bank_values).toFixed(2)} s`,
+        statistic: 'Minimum',
         accentClass: 'text-amber-300 border-amber-400/40 bg-amber-500/10',
         icon: Shield,
       },
@@ -135,12 +91,12 @@ export const VariableInsightsPanel: React.FC<VariableInsightsPanelProps> = ({
         key: 'bo_bank',
         label: 'BO_bank',
         unit: 's',
-        formula: 'BO_bank tracks vision reserve against sustained +G stress',
+        formula: 'BO_bank · central vision reserve',
         explanation:
-          'Blackout reserve variable estimating available visual tolerance before complete vision loss.',
+          'CGEM tracks central and peripheral vision separately. This output follows the central reserve associated with blackout.',
         primaryValue: `${minBOBank.toFixed(2)} s`,
-        secondaryMetric: `${boBankDropPct.toFixed(1)}% reserve consumed`,
-        status: boBankStatus,
+        secondaryMetric: `Maximum ${Math.max(...result.bo_bank_values).toFixed(2)} s`,
+        statistic: 'Minimum',
         accentClass: 'text-rose-300 border-rose-400/40 bg-rose-500/10',
         icon: Eye,
       },
@@ -148,12 +104,12 @@ export const VariableInsightsPanel: React.FC<VariableInsightsPanelProps> = ({
         key: 'hlap',
         label: 'HLAP',
         unit: 'mmHg',
-        formula: 'HLAP = heart-level mean arterial pressure response to +G/-G',
+        formula: 'HLAP · heart-level mean arterial pressure',
         explanation:
-          'Pressure proxy driving perfusion dynamics and contributing to reserve bank depletion/recovery.',
+          'The pressure at heart level contributes to modeled flow through the brain and eyes. Those regions have distinct pressure gradients.',
         primaryValue: `${maxHlap.toFixed(1)} mmHg`,
-        secondaryMetric: `${hlapExcursion.toFixed(1)} mmHg excursion`,
-        status: hlapStatus,
+        secondaryMetric: `Minimum ${minHlap.toFixed(1)} mmHg · range ${(maxHlap - minHlap).toFixed(1)} mmHg`,
+        statistic: 'Maximum',
         accentClass: 'text-violet-300 border-violet-400/40 bg-violet-500/10',
         icon: Gauge,
       },
@@ -165,23 +121,11 @@ export const VariableInsightsPanel: React.FC<VariableInsightsPanelProps> = ({
     return null;
   }
 
-  const statusLabel: Record<InsightStatus, string> = {
-    stable: 'Stable',
-    watch: 'Watch',
-    critical: 'Critical',
-  };
-
-  const statusClass: Record<InsightStatus, string> = {
-    stable: 'text-emerald-300 bg-emerald-500/15 border-emerald-400/30',
-    watch: 'text-amber-300 bg-amber-500/15 border-amber-400/30',
-    critical: 'text-rose-300 bg-rose-500/15 border-rose-400/30',
-  };
-
   return (
     <div className={cn('premium-panel rounded-2xl p-4 space-y-3', className)}>
       <div className="flex items-center justify-between">
         <h3 className="text-base font-semibold text-white">Variable Explanations</h3>
-        <span className="text-xs text-surface-400">CGEM internals</span>
+        <span className="text-xs text-surface-400">Native samples</span>
       </div>
 
       <div className="space-y-2">
@@ -206,8 +150,8 @@ export const VariableInsightsPanel: React.FC<VariableInsightsPanelProps> = ({
                     <p className="text-xs text-surface-200/90 mt-0.5">{insight.primaryValue}</p>
                   </div>
                 </div>
-                <span className={cn('px-2 py-0.5 text-[11px] rounded-full border', statusClass[insight.status])}>
-                  {statusLabel[insight.status]}
+                <span className="text-[11px] text-surface-400">
+                  {insight.statistic}
                 </span>
               </div>
               <p className="text-[11px] text-surface-300 mt-2">{insight.secondaryMetric}</p>

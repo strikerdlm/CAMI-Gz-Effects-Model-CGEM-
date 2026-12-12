@@ -1,12 +1,12 @@
 /**
  * Cerebral Blood Flow Chart
  * 
- * Multi-series visualization of blood flow to critical brain regions.
+ * Oxygen-adjusted flow proxies for the cerebral and retinal banks.
  * Based on CGEM model outputs (F_con, F_vis, F_bo).
  * 
  * References:
  * - Copeland & Whinnery (2023). DOT/FAA/AM-23/6
- * - Ryoo et al. (2004). Medical Engineering & Physics, 26(9), 745-753
+ * - FAA CGEM User’s Guide (2023), Appendix C, DOT/FAA/AM-23/5
  */
 
 import React, { useMemo } from 'react';
@@ -21,7 +21,7 @@ interface CerebralFlowChartProps {
 
 export const CerebralFlowChart: React.FC<CerebralFlowChartProps> = ({
   result,
-  title = 'Cerebral Blood Flow',
+  title = 'Cerebral and retinal flow proxies',
   height = 400,
 }) => {
   const option = useMemo<ChartOption>(() => {
@@ -39,24 +39,12 @@ export const CerebralFlowChart: React.FC<CerebralFlowChartProps> = ({
       };
     }
 
-    // Downsample if too many points
-    const maxPoints = 500;
-    const step = Math.max(1, Math.floor(times_s.length / maxPoints));
-    
-    const sampledTimes = times_s.filter((_, i) => i % step === 0);
-    const sampledFcon = f_con_values.filter((_, i) => i % step === 0);
-    const sampledFvis = f_vis_values.filter((_, i) => i % step === 0);
-    const sampledFbo = f_bo_values.filter((_, i) => i % step === 0);
-
-    // Flow thresholds (typical values from CGEM)
-    const consciousnessThreshold = 19; // dl/min
-    const visionThreshold = 25; // dl/min
-
     return {
       backgroundColor: 'transparent',
+      color: ['#3b82f6', '#22c55e', '#f59e0b'],
       title: {
         text: title,
-        subtext: 'F_con: Consciousness | F_vis: Vision | F_bo: Blackout',
+        subtext: 'Oxygen-adjusted CGEM model outputs',
         left: 'center',
         top: 10,
         textStyle: {
@@ -75,7 +63,7 @@ export const CerebralFlowChart: React.FC<CerebralFlowChartProps> = ({
         borderColor: 'rgba(71, 85, 105, 0.5)',
         textStyle: { color: '#f1f5f9' },
         formatter: (params: { data: [number, number]; seriesName: string; color: string }[]) => {
-          const time = params[0]?.data[0]?.toFixed(2) || '0';
+          const time = params[0]?.data[0]?.toFixed(3) || '0';
           let html = `<div style="font-weight:600;margin-bottom:4px;">Time: ${time}s</div>`;
           for (const item of params) {
             const value = item.data[1]?.toFixed(1) || '0';
@@ -88,23 +76,25 @@ export const CerebralFlowChart: React.FC<CerebralFlowChartProps> = ({
         },
       },
       legend: {
-        data: ['F_con (Consciousness)', 'F_vis (Vision)', 'F_bo (Blackout)'],
-        top: 50,
+        data: ['F_con (brain)', 'F_vis (peripheral)', 'F_bo (central)'],
+        top: 56,
         textStyle: { color: '#94a3b8', fontSize: 11 },
       },
       grid: {
         left: 60,
         right: 40,
-        top: 90,
-        bottom: 60,
+        top: 114,
+        bottom: 80,
       },
       xAxis: {
         type: 'value',
         name: 'Time (s)',
+        min: 0,
+        max: result.duration_s,
         nameLocation: 'middle',
-        nameGap: 35,
+        nameGap: 24,
         nameTextStyle: { color: '#94a3b8', fontSize: 12 },
-        axisLabel: { color: '#94a3b8', fontSize: 11 },
+        axisLabel: { color: '#94a3b8', fontSize: 11, hideOverlap: true },
         axisLine: { lineStyle: { color: '#475569' } },
         splitLine: {
           lineStyle: { color: 'rgba(71, 85, 105, 0.2)', type: 'dashed' },
@@ -116,7 +106,7 @@ export const CerebralFlowChart: React.FC<CerebralFlowChartProps> = ({
         nameLocation: 'middle',
         nameGap: 45,
         nameTextStyle: { color: '#94a3b8', fontSize: 12 },
-        axisLabel: { color: '#94a3b8', fontSize: 11 },
+        axisLabel: { color: '#94a3b8', fontSize: 11, hideOverlap: true },
         axisLine: { lineStyle: { color: '#475569' } },
         splitLine: {
           lineStyle: { color: 'rgba(71, 85, 105, 0.2)', type: 'dashed' },
@@ -125,10 +115,11 @@ export const CerebralFlowChart: React.FC<CerebralFlowChartProps> = ({
       },
       series: [
         {
-          name: 'F_con (Consciousness)',
+          name: 'F_con (brain)',
           type: 'line',
-          data: sampledTimes.map((t, i) => [t, sampledFcon[i]]),
-          symbol: 'none',
+          data: times_s.map((t, i) => [t, f_con_values[i]]),
+          symbol: 'circle',
+          symbolSize: 4,
           lineStyle: { width: 2.5, color: '#3b82f6' },
           areaStyle: {
             color: {
@@ -142,45 +133,22 @@ export const CerebralFlowChart: React.FC<CerebralFlowChartProps> = ({
           },
         },
         {
-          name: 'F_vis (Vision)',
+          name: 'F_vis (peripheral)',
           type: 'line',
-          data: sampledTimes.map((t, i) => [t, sampledFvis[i]]),
-          symbol: 'none',
+          data: times_s.map((t, i) => [t, f_vis_values[i]]),
+          symbol: 'circle',
+          symbolSize: 4,
           lineStyle: { width: 2, color: '#22c55e' },
         },
         {
-          name: 'F_bo (Blackout)',
+          name: 'F_bo (central)',
           type: 'line',
-          data: sampledTimes.map((t, i) => [t, sampledFbo[i]]),
-          symbol: 'none',
+          data: times_s.map((t, i) => [t, f_bo_values[i]]),
+          symbol: 'circle',
+          symbolSize: 4,
           lineStyle: { width: 2, color: '#f59e0b', type: 'dashed' },
         },
       ],
-      markLine: {
-        silent: true,
-        symbol: 'none',
-        lineStyle: { type: 'dashed', width: 1.5 },
-        data: [
-          {
-            yAxis: consciousnessThreshold,
-            lineStyle: { color: 'rgba(239, 68, 68, 0.6)' },
-            label: {
-              formatter: 'LOC Threshold',
-              color: '#ef4444',
-              fontSize: 10,
-            },
-          },
-          {
-            yAxis: visionThreshold,
-            lineStyle: { color: 'rgba(251, 191, 36, 0.6)' },
-            label: {
-              formatter: 'Vision Threshold',
-              color: '#fbbf24',
-              fontSize: 10,
-            },
-          },
-        ],
-      },
       dataZoom: [
         { type: 'inside', xAxisIndex: 0 },
         {

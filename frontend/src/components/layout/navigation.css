@@ -1,0 +1,164 @@
+.lab-shell {
+  min-height: 100dvh;
+  background: #09111b;
+  color: #edf5fc;
+  font:
+    400 14px/1.5 "IBM Plex Sans",
+    sans-serif;
+  color-scheme: dark;
+}
+.lab-header {
+  background: #0b1420;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #24303e;
+  padding: 0 max(3.2%, (100% - 1685px)/2);
+  height: 66px;
+  position: relative;
+  z-index: 20;
+}
+.lab-brand,
+.lab-system,
+.lab-header nav,
+.lab-system button,
+.lab-system a,
+.lab-header nav a {
+  display: flex;
+  align-items: center;
+}
+.lab-brand {
+  gap: 10px;
+  font-size: 23px;
+  letter-spacing: -0.6px;
+  font-weight: 600;
+}
+.lab-header nav {
+  gap: clamp(15px, 2.3vw, 40px);
+  height: 100%;
+}
+.lab-header nav a {
+  color: #abbacb;
+  font-size: 14px;
+  height: 100%;
+  position: relative;
+  font-weight: 500;
+}
+.lab-header nav a:hover,
+.lab-system a:hover,
+.lab-header a[aria-current] {
+  color: white;
+}
+.lab-header nav a::after {
+  content: "";
+  height: 2px;
+  background: #70dfd3;
+  position: absolute;
+  inset: auto 0 0;
+  transform: scaleX(0);
+  transition: transform 0.2s;
+}
+.lab-header nav a[aria-current]::after {
+  transform: scaleX(1);
+}
+.lab-system {
+  gap: 18px;
+  color: #bbccd9;
+}
+.lab-system button {
+  font:
+    11px "IBM Plex Mono",
+    monospace;
+  gap: 8px;
+  cursor: pointer;
+  padding: 10px 0;
+}
+.lab-system button span {
+  color: #879bac;
+}
+.lab-system i {
+  display: inline-block;
+  background: #ffb37d;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.lab-system [data-state="Online"] i {
+  background: #6ee6c2;
+  box-shadow: 0 0 9px #6ee6c275;
+}
+.lab-system a {
+  border-left: 1px solid #314050;
+  padding: 3px 0 3px 18px;
+}
+.lab-menu {
+  display: none;
+}
+.lab-content {
+  max-width: 1800px;
+  margin: auto;
+  padding: 28px 3.2%;
+}
+.lab-header :focus-visible {
+  outline: 2px solid #70dfd3;
+  outline-offset: 4px;
+}
+@media (max-width: 1050px) {
+  .lab-system button span {
+    display: none;
+  }
+}
+@media (max-width: 910px) {
+  .lab-header {
+    gap: 16px;
+    height: 56px;
+    padding: 0 16px;
+  }
+  .lab-brand {
+    font-size: 20px;
+    gap: 7px;
+  }
+  .lab-brand img {
+    width: 30px;
+  }
+  .lab-system {
+    margin-left: auto;
+    gap: 14px;
+  }
+  .lab-menu {
+    display: block;
+    order: 1;
+    cursor: pointer;
+    padding: 6px;
+  }
+  .lab-header nav {
+    display: none;
+    position: absolute;
+    inset: 100% 0 auto;
+    height: auto;
+    gap: 0;
+    flex-direction: column;
+    background: #101c2b;
+    padding: 8px 16px 16px;
+    box-shadow: 0 16px 26px #03080d99;
+  }
+  .lab-header nav[data-visible="true"] {
+    display: flex;
+  }
+  .lab-header nav a {
+    width: 100%;
+    padding: 11px 8px;
+  }
+  .lab-header nav a[aria-current] {
+    background: #18303b;
+    color: #70dfd3;
+  }
+  .lab-header nav a::after {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lab-header nav a::after {
+    transition: none;
+  }
+}

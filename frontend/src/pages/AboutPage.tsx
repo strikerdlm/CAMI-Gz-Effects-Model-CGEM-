@@ -54,15 +54,20 @@ export const AboutPage: React.FC = () => {
         </h2>
         <div className="prose prose-invert max-w-none">
           <p className="text-surface-300 leading-relaxed">
-            This dashboard provides interactive visualization and analysis tools for 
-            aerospace physiology, specifically focused on G-induced loss of consciousness 
-            (G-LOC) prediction and prevention. It is built upon the Combined G-Effects Model 
-            (CGEM) developed by the FAA Civil Aerospace Medical Institute.
+            Explore how acceleration affects vision and consciousness using the
+            CAMI G-Effects Model (CGEM), developed by the FAA Civil Aerospace
+            Medical Institute. The dashboard supports research and education.
           </p>
           <p className="text-surface-300 leading-relaxed mt-4">
-            The application supports training, safety analysis, and research in aerospace 
-            medicine by providing publication-quality visualizations of G-force profiles, 
-            physiological responses, and risk assessments.
+            The flight lab passes an aircraft’s signed axial load to the original CGEM.
+            Its peripheral vision, blackout and consciousness channels can change independently.
+            The optional cockpit mask illustrates the visual flags. Its shading is schematic.
+          </p>
+          <p className="text-surface-300 leading-relaxed mt-4">
+            The machine learning estimates reproduce synthetic CGEM outputs. In the original
+            test split, 250 of 283 custom rows shared effective inputs with training.
+            Holding out entire maneuvers removed that overlap. The grouped calibration set
+            had too few blackout and G-LOC events to fit timing intervals.
           </p>
         </div>
       </motion.div>
@@ -102,9 +107,16 @@ export const AboutPage: React.FC = () => {
               doi: 'https://doi.org/10.1017/S095252381500005X',
             },
             {
+              authors: 'Eiken, O., Keramidas, M. E., Taylor, N. A. S., & Grönkvist, M.',
+              year: '2017',
+              title: 'Intraocular pressure and cerebral oxygenation during prolonged headward acceleration',
+              source: 'European Journal of Applied Physiology, 117, 61–72',
+              doi: 'https://doi.org/10.1007/s00421-016-3499-3',
+            },
+            {
               authors: 'Tripp, L. D., et al.',
               year: '2009',
-              title: 'Cerebral oxygen saturation and pilot performance during G-LOC',
+              title: 'On tracking the course of cerebral oxygen saturation and pilot performance during gravity-induced loss of consciousness',
               source: 'Human Factors, 51(6), 775-784',
               doi: 'https://doi.org/10.1177/0018720809359631',
             },

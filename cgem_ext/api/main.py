@@ -26,6 +26,7 @@ import shutil
 import subprocess
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from typing import cast
 
 import numpy as np
 from fastapi import FastAPI, HTTPException, Request
@@ -51,7 +52,7 @@ from cgem_ext.api.schemas import (
 )
 from cgem_ext.api.state import AppState
 from cgem_ext.flight.schemas import FlightRequest, FlightResponse
-from cgem_ext.surrogate import TARGETS, MondrianSplitConformal
+from cgem_ext.surrogate import TARGETS, MondrianSplitConformal, TwoStageXGBSurrogate
 
 # ── Lifespan: build app state once on startup ────────────────────────
 
@@ -105,8 +106,10 @@ def _state(request: Request) -> AppState:
 def _interval(
     cp: MondrianSplitConformal | None, point: float, category: str, censored: bool,
 ) -> tuple[float | None, float | None, IntervalCalibration]:
-    eligibility = "event_positive_finite_scores" if censored else "finite_scores"
-    evidence = IntervalCalibration(scope="unavailable", eligibility=eligibility)
+    evidence = IntervalCalibration(
+        scope="unavailable",
+        eligibility="event_positive_finite_scores" if censored else "finite_scores",
+    )
     if cp is None:
         return None, None, evidence
     provenance = cp.interval_provenance(category)
@@ -135,7 +138,11 @@ def _predict_one(state: AppState, req: PredictionRequest) -> PredictionResponse:
         cp = state.conformals.get(spec.name)
         point = float(model.predict(df)[0])
         lo, hi, evidence = _interval(cp, point, category, spec.censored)
-        event_p = float(model.predict_event_probability(df)[0]) if spec.censored else None
+        # build_surrogate chooses the two-stage model for censored targets.
+        event_p = (
+            float(cast(TwoStageXGBSurrogate, model).predict_event_probability(df)[0])
+            if spec.censored else None
+        )
         target_outputs.append(
             TargetPrediction(
                 target=spec.name,
@@ -326,11 +333,11 @@ def _register_routes(app: FastAPI) -> None:
                     "Blackout": _flag(result.flags_non2),
                 }
             )
-            duration = (
-                float(max(result.times_s))
-                if (result.times_s and len(result.times_s))
-                else 0.0
-            )
+            # The simulator may stop between periodic rows. Report its actual
+            # integration time, leaving the last observation at its native time.
+            duration = result.duration_s
+            if duration is None:
+                duration = float(max(result.times_s)) if result.times_s else 0.0
             return CGEMRunResponse(
                 maneuver=req.maneuver,
                 pilot_profile=(

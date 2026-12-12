@@ -412,6 +412,13 @@ def test_run_cgem_response_matches_pulse_sim_schema(api_client):
         assert col in data, f"missing data column {col!r}"
         assert isinstance(data[col], list), f"{col!r} should be a list"
 
+    # The catalog's high_g_turn has 9.5 s of holds and 13 one-ms steps.
+    # Its final sample falls before the end of the actual integration.
+    assert body["duration_s"] == 9.513
+    assert data["Time(s)"][0] == 0.999
+    assert data["Time(s)"][-1] == 8.999
+    assert data["F_vis(dl/min)"][0] < data["F_bo(dl/min)"][0]
+
     # All time-series columns aligned on length
     n = len(data["Time(s)"])
     for col, values in data.items():

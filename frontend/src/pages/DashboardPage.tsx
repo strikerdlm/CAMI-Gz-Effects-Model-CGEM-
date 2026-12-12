@@ -7,6 +7,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
+import { useSearchParams } from 'react-router-dom';
 import {
   LayoutGrid,
   Maximize2,
@@ -32,7 +33,6 @@ import {
   type ModelVariableKey,
 } from '../components/charts';
 import { MANEUVERS_BY_ID } from '../data/maneuvers';
-import { DEFAULT_COUNTERMEASURES } from '../utils/constants';
 import {
   cgemApiBaseURL,
   useHealth,
@@ -41,7 +41,8 @@ import {
   apiErrorMessage,
 } from '../services/cgemApi';
 import { adaptCgemRun } from '../services/runCgemAdapter';
-import { calculateProfileStats, computeStateDurations } from '../utils/calculations';
+import { calculateProfileStats } from '../utils/calculations';
+import { summarizeStates } from '../utils/cgemStates';
 import { cn } from '../utils';
 import type { CGEMResult, Countermeasures } from '../types';
 import type { RunCGEMRequest, PilotConfigRequest } from '../services/types';
@@ -54,26 +55,24 @@ type ChartType = 'lines' | 'heatmap' | 'radar' | 'histogram' | 'durations' | 'fl
 const CHART_OPTIONS: { id: ChartType; label: string; icon: React.ElementType }[] = [
   { id: 'lines', label: 'G-Force Lines', icon: LineChart },
   { id: 'heatmap', label: 'State Heatmap', icon: LayoutGrid },
-  { id: 'radar', label: 'Risk Radar', icon: PieChart },
+  { id: 'radar', label: 'Exposure Radar', icon: PieChart },
   { id: 'histogram', label: 'G Distribution', icon: BarChart3 },
   { id: 'durations', label: 'State Durations', icon: BarChart3 },
-  { id: 'flows', label: 'Cerebral Flow', icon: Activity },
+  { id: 'flows', label: 'Cerebral and Retinal Flow', icon: Activity },
 ];
 
 interface PilotPreset {
   id: string;
   label: string;
-  summary: string;
   whoProfile: number;
   tag: 'balanced' | 'aggressive' | 'protected' | 'degraded';
-  countermeasureOverrides: Partial<Countermeasures>;
+  countermeasureOverrides: Pick<Countermeasures, 'gsuit_max_psi' | 'agsm_effectiveness'>;
 }
 
 const PILOT_PRESETS: PilotPreset[] = [
   {
     id: 'elite_balanced',
-    label: 'Elite Balanced',
-    summary: 'Standard profile 2 with moderate AGSM and G-suit support.',
+    label: 'Median reserve · male',
     whoProfile: 2,
     tag: 'balanced',
     countermeasureOverrides: {
@@ -83,8 +82,7 @@ const PILOT_PRESETS: PilotPreset[] = [
   },
   {
     id: 'aggressive_sortie',
-    label: 'Aggressive Sortie',
-    summary: 'High maneuver stress with limited protection margin.',
+    label: 'Low reserve · male',
     whoProfile: 3,
     tag: 'aggressive',
     countermeasureOverrides: {
@@ -94,8 +92,7 @@ const PILOT_PRESETS: PilotPreset[] = [
   },
   {
     id: 'max_protection',
-    label: 'Max Protection',
-    summary: 'High reserve profile with tuned G-suit and strong AGSM.',
+    label: 'High reserve · male',
     whoProfile: 1,
     tag: 'protected',
     countermeasureOverrides: {
@@ -105,8 +102,7 @@ const PILOT_PRESETS: PilotPreset[] = [
   },
   {
     id: 'degraded_state',
-    label: 'Degraded State',
-    summary: 'Standard profile 6 with limited active protection.',
+    label: 'Low reserve · female',
     whoProfile: 6,
     tag: 'degraded',
     countermeasureOverrides: {
@@ -161,13 +157,16 @@ const ApiStatusBanner: React.FC = () => {
 
 export const DashboardPage: React.FC = () => {
   const prefs = useUserPrefs();
-  const [selectedProfileId, setSelectedProfileId] = useState('high_g_turn');
+  const [params, setParams] = useSearchParams();
+  const selectedProfileId = params.get('id') ?? 'high_g_turn';
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [selectedChart, setSelectedChart] = useState<ChartType>('lines');
   const [selectedPresetId, setSelectedPresetId] = useState<string>(PILOT_PRESETS[0].id);
   const [focusedVariable, setFocusedVariable] = useState<ModelVariableKey>('geff');
 
-  const profile = MANEUVERS_BY_ID[selectedProfileId];
+  const profile = Object.hasOwn(MANEUVERS_BY_ID, selectedProfileId)
+    ? MANEUVERS_BY_ID[selectedProfileId]
+    : null;
   const selectedPreset = useMemo(
     () => PILOT_PRESETS.find((preset) => preset.id === selectedPresetId) ?? PILOT_PRESETS[0],
     [selectedPresetId]
@@ -189,34 +188,27 @@ export const DashboardPage: React.FC = () => {
   const apiAlive = health.data?.status === 'ok';
   const runCgem = useRunCgem();
 
-  useEffect(() => {
-    if (!apiAlive || !profile) return;
+  const request = useMemo<RunCGEMRequest>(() => {
     const overrides: Partial<PilotConfigRequest> = {
       who_profile: selectedPreset.whoProfile,
       // Standard Fortran profiles override custom physiology fields.
       dehydration_level: 0,
-      gsuit_max_psi:
-        selectedPreset.countermeasureOverrides.gsuit_max_psi ??
-        DEFAULT_COUNTERMEASURES.gsuit_max_psi ??
-        0,
-      gsuit_coverage_fraction:
-        selectedPreset.countermeasureOverrides.gsuit_coverage_fraction ??
-        DEFAULT_COUNTERMEASURES.gsuit_coverage_fraction ??
-        0.6,
-      agsm_effectiveness:
-        selectedPreset.countermeasureOverrides.agsm_effectiveness ??
-        DEFAULT_COUNTERMEASURES.agsm_effectiveness ??
-        0,
-      pbg_max_mmhg: selectedPreset.countermeasureOverrides.pbg_max_mmhg ?? 0,
+      // The suit acts through pressure and coverage. Preserve the user's
+      // coverage setting alongside the pressure chosen by each preset.
+      ...selectedPreset.countermeasureOverrides,
+      pbg_max_mmhg: 0,
     };
     const pilot = pilotConfigWithOverrides(pilotConfigFromPrefs(prefs), overrides);
-    const req: RunCGEMRequest = { maneuver: selectedProfileId, pilot };
-    runCgem.mutate(req);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedProfileId, selectedPresetId, apiAlive, prefs]);
+    return { maneuver: selectedProfileId, pilot };
+  }, [selectedProfileId, selectedPreset, prefs]);
+
+  const { mutate } = runCgem;
+  useEffect(() => {
+    if (apiAlive && profile) mutate(request);
+  }, [apiAlive, profile, request, mutate]);
 
   const result = useMemo<CGEMResult | null>(() => {
-    if (apiAlive && runCgem.data) {
+    if (apiAlive && runCgem.variables === request && runCgem.data?.maneuver === request.maneuver) {
       try {
         return adaptCgemRun(runCgem.data);
       } catch (e) {
@@ -224,25 +216,24 @@ export const DashboardPage: React.FC = () => {
       }
     }
     return null;
-  }, [apiAlive, runCgem.data]);
+  }, [apiAlive, runCgem.data, runCgem.variables, request]);
 
-  const durations = useMemo(() => {
-    if (!result) return null;
-    return computeStateDurations(result.times_s, result.g_values, result.geff_values);
-  }, [result]);
+  const summary = useMemo(() => result ? summarizeStates(result) : null, [result]);
 
   if (!profile || !stats) {
     return (
       <div className="flex items-center justify-center h-96">
-        <p className="text-surface-400 font-mono">No maneuver selected.</p>
+        <p className="text-surface-400 font-mono">
+          Unknown maneuver. <button className="underline" onClick={() => setParams({})}>Load the default profile</button>
+        </p>
       </div>
     );
   }
-  if (apiAlive && runCgem.isPending) {
+  if (apiAlive && (runCgem.isPending || runCgem.variables !== request)) {
     return (
       <div className="flex flex-col items-center justify-center h-96 gap-2">
         <p className="amber font-mono text-sm tracking-callsign animate-pulse-amber">RUNNING CGEM · /run-cgem</p>
-        <p className="text-surface-500 text-xs font-mono">Fortran core · ~9 ms / sample</p>
+        <p className="text-surface-500 text-xs font-mono">Running the selected maneuver and subject through the Fortran model.</p>
       </div>
     );
   }
@@ -254,7 +245,14 @@ export const DashboardPage: React.FC = () => {
       </div>
     );
   }
-  if (!result || !durations) {
+  if (result && !summary) {
+    return (
+      <p role="status" className="text-surface-400">
+        CGEM returned an incomplete state timeline. Check the output timestamps and flags.
+      </p>
+    );
+  }
+  if (!result || !summary) {
     return (
       <div className="flex flex-col items-center justify-center h-96 gap-3 text-center px-6">
         <p className="text-hud-red font-mono tracking-callsign">CGEM RESULTS UNAVAILABLE</p>
@@ -267,6 +265,16 @@ export const DashboardPage: React.FC = () => {
     );
   }
 
+  const downloadRun = () => {
+    const content = JSON.stringify({ request, response: runCgem.data }, null, 2);
+    const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `cgem-${selectedProfileId}-subject-${selectedPreset.whoProfile}.json`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   const renderChart = (chartType: ChartType, height: number = 350) => {
     switch (chartType) {
       case 'lines':
@@ -275,14 +283,17 @@ export const DashboardPage: React.FC = () => {
             times={result.times_s}
             gValues={result.g_values}
             geffValues={result.geff_values}
-            title="G-Force and Effective G vs Time"
+            duration={summary.duration}
+            showThresholds={false}
+            showZones={false}
+            title="Signed Gz and effective G"
             height={height}
           />
         );
       case 'heatmap':
         return (
           <PhysiologicalHeatmap
-            result={result}
+            summary={summary}
             title="Physiological State Timeline"
             height={height}
           />
@@ -290,9 +301,9 @@ export const DashboardPage: React.FC = () => {
       case 'radar':
         return (
           <RadarSummaryChart
-            result={result}
+            summary={summary}
             stats={stats}
-            title="Risk Assessment Radar"
+            title="Exposure summary"
             height={height}
           />
         );
@@ -307,8 +318,7 @@ export const DashboardPage: React.FC = () => {
       case 'durations':
         return (
           <StateDurationsChart
-            durations={durations}
-            title="Time in Physiological States"
+            summary={summary}
             height={height}
           />
         );
@@ -316,7 +326,7 @@ export const DashboardPage: React.FC = () => {
         return (
           <CerebralFlowChart
             result={result}
-            title="Cerebral Blood Flow Dynamics"
+            title="Cerebral and retinal flow proxies"
             height={height}
           />
         );
@@ -341,8 +351,8 @@ export const DashboardPage: React.FC = () => {
               Scientific Visualization Dashboard
             </h2>
             <p className="text-surface-400 max-w-2xl">
-              Publication-quality ECharts for aerospace physiology research.
-              Export charts in SVG/PNG format for journal submissions.
+              Compare signed Gz, oxygen-adjusted flow and reserve banks against native CGEM events.
+              Event times show first loss. A dash indicates no loss recorded in this run.
             </p>
           </div>
 
@@ -375,9 +385,9 @@ export const DashboardPage: React.FC = () => {
               </button>
             </div>
 
-            <button className="btn-secondary">
+            <button className="btn-secondary" onClick={downloadRun}>
               <Download className="w-4 h-4" />
-              Export All
+              Run JSON
             </button>
           </div>
         </div>
@@ -386,7 +396,7 @@ export const DashboardPage: React.FC = () => {
         <div className="mt-6 flex items-center gap-4">
           <ProfileSelector
             selectedProfileId={selectedProfileId}
-            onSelect={setSelectedProfileId}
+            onSelect={id => setParams({ id })}
             className="max-w-md"
           />
           <div className="hidden xl:flex items-center gap-2 px-3 py-2 rounded-xl border border-surface-700/60 bg-surface-900/70">
@@ -405,14 +415,16 @@ export const DashboardPage: React.FC = () => {
         animate={{ opacity: 1, y: 0 }}
         className="glass rounded-2xl p-5"
       >
-        <div className="flex items-center justify-between gap-3 mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
             <h3 className="text-lg font-semibold text-white flex items-center gap-2">
               <Star className="w-4 h-4 text-warning-300" />
-              Elite Profile Presets
+              Subject and countermeasure presets
             </h3>
             <p className="text-xs text-surface-400 mt-1">
-              Switch physiology + countermeasure contexts for high-fidelity comparison.
+              Same maneuver with different subjects and protection settings.
+              G-suit coverage from Settings · {(request.pilot.gsuit_coverage_fraction * 100).toFixed(0)}%.
+              Pressure breathing off.
             </p>
           </div>
           <div className="text-xs text-surface-500">
@@ -425,6 +437,7 @@ export const DashboardPage: React.FC = () => {
             return (
               <button
                 key={preset.id}
+                aria-pressed={isSelected}
                 onClick={() => setSelectedPresetId(preset.id)}
                 className={cn(
                   'text-left rounded-xl border p-3 transition-all duration-200',
@@ -435,9 +448,12 @@ export const DashboardPage: React.FC = () => {
               >
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-sm font-semibold">{preset.label}</p>
-                  <span className="text-[10px] uppercase tracking-wide">WHO {preset.whoProfile}</span>
+                  <span className="text-[10px] uppercase tracking-wide">FAA {preset.whoProfile}</span>
                 </div>
-                <p className="text-xs mt-2 leading-relaxed text-surface-300/90">{preset.summary}</p>
+                <p className="text-xs mt-2 leading-relaxed text-surface-300/90">
+                  G-suit {preset.countermeasureOverrides.gsuit_max_psi.toFixed(1)} psi · AGSM{' '}
+                  {preset.countermeasureOverrides.agsm_effectiveness.toFixed(2)}
+                </p>
               </button>
             );
           })}
@@ -447,43 +463,43 @@ export const DashboardPage: React.FC = () => {
       {/* Quick Metrics */}
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
         <MetricCard
-          label="Max G"
-          value={`+${Math.max(...result.g_values).toFixed(1)}`}
+          label="Sample peak G"
+          value={Math.max(...result.g_values).toFixed(2)}
           unit="G"
           size="sm"
         />
         <MetricCard
-          label="Max G_eff"
-          value={Math.max(...result.geff_values).toFixed(1)}
+          label="Sample peak G_eff"
+          value={Math.max(...result.geff_values).toFixed(2)}
           unit="G"
           size="sm"
         />
         <MetricCard
           label="Duration"
-          value={result.times_s[result.times_s.length - 1].toFixed(1)}
+          value={summary.duration.toFixed(3)}
           unit="s"
           size="sm"
         />
         <MetricCard
           label="Greyout"
-          value={result.time_to_greyout_s?.toFixed(2) || '—'}
+          value={result.time_to_greyout_s?.toFixed(3) ?? '—'}
           unit="s"
           size="sm"
-          color={result.time_to_greyout_s ? 'warning' : 'default'}
+          color={result.time_to_greyout_s != null ? 'warning' : 'default'}
         />
         <MetricCard
           label="Blackout"
-          value={result.time_to_blackout_s?.toFixed(2) || '—'}
+          value={result.time_to_blackout_s?.toFixed(3) ?? '—'}
           unit="s"
           size="sm"
-          color={result.time_to_blackout_s ? 'danger' : 'default'}
+          color={result.time_to_blackout_s != null ? 'danger' : 'default'}
         />
         <MetricCard
           label="G-LOC"
-          value={result.time_to_gloc_s?.toFixed(2) || '—'}
+          value={result.time_to_gloc_s?.toFixed(3) ?? '—'}
           unit="s"
           size="sm"
-          color={result.time_to_gloc_s ? 'danger' : 'default'}
+          color={result.time_to_gloc_s != null ? 'danger' : 'default'}
         />
       </div>
 
@@ -497,19 +513,26 @@ export const DashboardPage: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
             <div className="chart-title mb-0">
               <Brain className="w-5 h-5 text-primary-300" />
-              Premium Model Dynamics
+              Model dynamics
             </div>
             <span className="text-xs text-surface-500">
               Focus variable: <span className="text-surface-300">{focusedVariable}</span>
             </span>
           </div>
           <p className="text-xs text-surface-400 mb-3">
-            Coupled visualization of CGEM internals with synchronized impairment windows for
-            greyout, blackout, and G-LOC onset analysis.
+            Lines connect reported samples. Shading reflects CGEM flags and may overlap.
           </p>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs mb-2">
+            {summary.channels.map(channel => (
+              <span key={channel.key} style={{ color: channel.color }}>
+                {channel.name} · {channel.losses.length} {channel.losses.length === 1 ? 'episode' : 'episodes'}
+              </span>
+            ))}
+          </div>
           <ModelDynamicsChart
             result={result}
-            title="Integrated Physiological Response"
+            summary={summary}
+            title="Integrated model response"
             height={430}
             focusVariable={focusedVariable}
           />
@@ -555,7 +578,7 @@ export const DashboardPage: React.FC = () => {
 
       {/* Charts */}
       {viewMode === 'grid' ? (
-        <div className="grid md:grid-cols-2 gap-6">
+        <div className="grid lg:grid-cols-2 gap-6">
           {CHART_OPTIONS.map((opt, index) => (
             <motion.div
               key={opt.id}
@@ -603,10 +626,15 @@ export const DashboardPage: React.FC = () => {
           Suggested Citation
         </h4>
         <p className="text-xs text-surface-400 font-mono bg-surface-800/50 p-3 rounded-lg">
-          Dashboard generated using G-Effects Safety Management System based on CGEM v1.1.0.1.
-          Model reference: Copeland, K., & Whinnery, J. E. (2023). Cerebral blood flow-based
-          computer modeling of Gz-induced effects (DOT/FAA/AM-23/6). Office of Aerospace Medicine, 
-          FAA. DOI: https://doi.org/10.21949/1524446
+          Copeland, K., &amp; Whinnery, J. E. (2023).{' '}
+          <a className="underline" href="https://doi.org/10.21949/1524446">
+            Cerebral blood flow based computer modeling of Gz-induced effects
+          </a>{' '}
+          (DOT/FAA/AM-23/6). FAA Office of Aerospace Medicine. See also{' '}
+          <a className="underline" href="https://www.faa.gov/sites/faa.gov/files/OAM202305.pdf#page=26">
+            CGEM User’s Guide, Appendix C
+          </a>{' '}
+          for the native output columns and transition counters.
         </p>
       </motion.div>
     </div>

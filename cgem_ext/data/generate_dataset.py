@@ -14,9 +14,10 @@ Two arms compose the standard grid:
   rows.
 * **Custom** — ``who_profile=None`` × ``g_tolerance_multiplier in
   {low, nominal, high}`` × ``dehydration in {none, mild, severe}`` ×
-  ``countermeasures in {none, agsm, suit_agsm}``. Exercises the
-  custom-subject path so the surrogate learns the full input space the
-  Fortran model accepts. Per maneuver: ``3 × 3 × 3 = 27`` rows.
+  ``countermeasures in {none, agsm, suit_agsm}``. The original grid retains
+  all three multiplier values for reproducibility. In external-profile
+  mode custom() reads the multiplier but leaves its outputs unchanged.
+  Each maneuver has 27 custom rows across nine effective settings.
 
 Per maneuver: ``18 + 27 = 45`` rows. Across 72 maneuvers: **3,240 rows**.
 
@@ -34,8 +35,8 @@ Reproducibility:
 
 Usage:
 
-    python -m cgem_ext.data.generate_dataset --smoke
-    python -m cgem_ext.data.generate_dataset --output data/datasets/cgem_synthetic_v1.parquet
+    python -m cgem_ext.data.generate_dataset --smoke --output smoke.parquet
+    python -m cgem_ext.data.generate_dataset --output replay.parquet
 """
 
 from __future__ import annotations
@@ -58,7 +59,7 @@ import pandas as pd
 
 import cgem_ext
 from aerobatic_profiles import PROFILES, load_profile
-from cgem_wrapper import PilotConfig, run_cgem_for_profile
+from cgem_wrapper import CUSTOM_OUTPUT_DECODER, PilotConfig, run_cgem_for_profile
 
 try:
     from maneuvers_catalog import get as _get_maneuver_meta
@@ -101,8 +102,8 @@ COUNTERMEASURES_LEVELS: dict[str, dict[str, float]] = {
     },
 }
 
-# Only applied in the custom-subject arm (who_profile=None). The Fortran
-# model overrides g_tolerance_multiplier when who_profile is set.
+# Historical grid feature. Only the internal centrifuge summary applies
+# this multiplier. The dataset uses the external-profile table instead.
 G_TOLERANCE_TIERS: dict[str, float] = {"low": 0.85, "nominal": 1.00, "high": 1.15}
 
 WHO_PROFILES: list[int] = [1, 2, 3, 4, 5, 6]
@@ -505,6 +506,7 @@ def generate(
         "run_id": run_id,
         "master_seed": master_seed,
         "binary_sha256": binary_sha,
+        "custom_output_decoder": CUSTOM_OUTPUT_DECODER,
         "package_version": getattr(cgem_ext, "__version__", "unknown"),
         "rows_total": len(df),
         "rows_ok": int((df["status"] == "ok").sum()),

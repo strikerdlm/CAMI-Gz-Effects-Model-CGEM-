@@ -1,8 +1,18 @@
 import * as THREE from "three";
-import { createAircraft, EXTRA300_COCKPIT } from "./aircraft";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { Line2 } from "three/addons/lines/Line2.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+import { createLandscape, terrainGeometry, sunlight } from "./landscape";
+import { prepareMotion } from "./sceneMotion";
+import {
+  createAircraft,
+  EXTRA300_COCKPIT,
+  fitPropellerSweep,
+} from "./aircraft";
 import { bodyToWorld, forceVectors, nedToWorld } from "./sceneMath";
 import { sampleFlight } from "./timeline";
 import { drawPfd } from "./instruments";
+import { drawVisionCue } from "./vision";
 import type {
   FlightFrame,
   FlightSimulationResponse,
@@ -29,16 +39,19 @@ export class FlightScene {
   private height = 420;
   private terrain: THREE.Mesh;
   private sky: THREE.Mesh;
-  private sun = new THREE.DirectionalLight(0xfff2de, 3.0);
-  private trail = new THREE.Line(
-    new THREE.BufferGeometry(),
-    new THREE.LineBasicMaterial({
-      color: 0xcaf5ef,
-      transparent: true,
-      opacity: 0.67,
+  private sun = new THREE.DirectionalLight(0xffefda, 3.3);
+  private motion = prepareMotion([], this.origin);
+  private trail = new Line2(
+    this.motion.path,
+    new LineMaterial({
+      color: 0xabffef,
+      linewidth: 2,
+      alphaToCoverage: true,
+      depthWrite: false,
+      toneMapped: false,
     }),
   );
-  private trailTimes: number[] = [];
+  private clearRadius = 4200;
   private arrows = {} as Record<keyof typeof FORCE_COLORS, THREE.ArrowHelper>;
   private panelCanvas = document.createElement("canvas");
   private panelTexture: THREE.CanvasTexture;
@@ -73,18 +86,19 @@ export class FlightScene {
     });
     this.aircraft = createAircraft();
     this.ready = this.aircraft.ready.then(() => {
-      if (!this.disposed && this.lastOptions)
-        this.render(this.lastTime, this.lastOptions);
+      if (this.disposed) return;
+      fitPropellerSweep(this.aircraft.root);
+      if (this.lastOptions) this.render(this.lastTime, this.lastOptions);
     });
     void this.ready.catch(() => undefined);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.autoClear = false;
-    this.scene.fog = new THREE.Fog(0xb5ccd8, 13000, 57000);
-    this.scene.add(new THREE.HemisphereLight(0xc4e5ff, 0x758358, 2.0));
+
+    this.scene.add(new THREE.HemisphereLight(0xc4e5ff, 0xb8bca6, 2.1));
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1024, 1024);
     Object.assign(this.sun.shadow.camera, {
@@ -98,22 +112,15 @@ export class FlightScene {
     this.sun.shadow.bias = -0.0005;
     this.sun.shadow.normalBias = 0.06;
     this.scene.add(this.sun, this.sun.target, this.aircraft.root, this.trail);
-    this.sky = new THREE.Mesh(
-      new THREE.SphereGeometry(80000, 32, 18),
-      new THREE.ShaderMaterial({
-        side: THREE.BackSide,
-        depthWrite: false,
-        uniforms: {},
-        vertexShader:
-          "varying vec3 vDirection; void main(){vDirection=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}",
-        fragmentShader:
-          "varying vec3 vDirection; void main(){float h=normalize(vDirection).y; vec3 horizon=vec3(0.73,0.83,0.89);vec3 zenith=vec3(0.16,0.42,0.65);vec3 color=mix(horizon,zenith,pow(max(0.0,h),0.55)); gl_FragColor=vec4(color,1.0);}",
-      }),
-    );
-    this.sky.renderOrder = -100;
-    this.scene.add(this.sky);
-    this.terrain = this.createTerrain();
-    this.scene.add(this.terrain);
+    const landscape = createLandscape(this.clearRadius);
+    this.sky = landscape.sky;
+    this.terrain = landscape.terrain;
+    this.textures.push(...landscape.textures);
+    // Educational path under the airframe, including through turns where
+    // the previous position projects in front of the tail or canopy.
+    this.terrain.renderOrder = -2;
+    this.trail.renderOrder = -1;
+    this.scene.add(this.sky, this.terrain);
     for (const key of Object.keys(
       FORCE_COLORS,
     ) as (keyof typeof FORCE_COLORS)[]) {
@@ -159,19 +166,52 @@ export class FlightScene {
     );
     panel.position.fromArray(EXTRA300_COCKPIT.panel);
     this.cockpitPanel.add(panel);
-    const panelBack = new THREE.Mesh(
-      new THREE.BoxGeometry(0.04, 0.5, 0.3),
-      new THREE.MeshStandardMaterial({ color: 0x151b21, roughness: 0.65 }),
+    // Shroud and recessed bezel in body coordinates. They stay fixed relative
+    // to the pilot's eye, even at inverted and vertical attitudes.
+    const backing = new THREE.Mesh(
+      new RoundedBoxGeometry(0.055, 0.515, 0.33, 3, 0.025),
+      new THREE.MeshStandardMaterial({ color: 0x303944, roughness: 0.65 }),
     );
-    panelBack.position.copy(panel.position).add(new THREE.Vector3(0.025, 0, 0));
-    panelBack.name = "instrument-panel-backing";
-    this.cockpitPanel.add(panelBack);
+    backing.position.copy(panel.position).add(new THREE.Vector3(0.04, 0, 0));
+    const trim = new THREE.MeshStandardMaterial({
+      color: 0x181f25,
+      roughness: 0.65,
+    });
+    const bezel = new THREE.Mesh(
+      new RoundedBoxGeometry(0.027, 0.254, 0.31, 3, 0.01),
+      trim,
+    );
+    bezel.position.copy(panel.position).add(new THREE.Vector3(0.015, 0, 0));
+    const shroud = new THREE.Mesh(
+      new RoundedBoxGeometry(0.1, 0.52, 0.031, 3, 0.014),
+      trim,
+    );
+    shroud.position
+      .copy(panel.position)
+      .add(new THREE.Vector3(0.018, 0, -0.164));
+    this.cockpitPanel.add(backing, bezel, shroud);
+    const cap = new THREE.CylinderGeometry(0.005, 0.005, 0.004, 10).rotateZ(
+      Math.PI / 2,
+    );
+    const steel = new THREE.MeshStandardMaterial({
+      color: 0xa2afb8,
+      metalness: 0.45,
+      roughness: 0.5,
+    });
+    for (const y of [-0.2, -0.143, 0.143, 0.2]) {
+      for (const z of [-0.12, 0.12]) {
+        const bolt = new THREE.Mesh(cap, steel);
+        bolt.position.copy(panel.position).add(new THREE.Vector3(0.012, y, z));
+        this.cockpitPanel.add(bolt);
+      }
+    }
     this.aircraft.root.add(this.cockpitPanel);
-    this.hudCanvas.width = 1600;
-    this.hudCanvas.height = 640;
+
     this.hudContext = this.hudCanvas.getContext("2d")!;
     this.hudTexture = new THREE.CanvasTexture(this.hudCanvas);
     this.hudTexture.colorSpace = THREE.SRGBColorSpace;
+    this.hudTexture.generateMipmaps = false;
+    this.hudTexture.minFilter = THREE.LinearFilter;
     this.textures.push(this.hudTexture);
     const overlay = new THREE.Mesh(
       new THREE.PlaneGeometry(2, 2),
@@ -194,95 +234,6 @@ export class FlightScene {
     canvas.addEventListener("webglcontextrestored", this.restored);
     this.resize(canvas.clientWidth || 1100, canvas.clientHeight || 420);
   }
-  private createTerrain() {
-    const c = document.createElement("canvas");
-    c.width = c.height = 2048;
-    const ctx = c.getContext("2d")!;
-    ctx.fillStyle = "#78906b";
-    ctx.fillRect(0, 0, 2048, 2048);
-    // Fixed seed: identical fields for live scene and an independently created exporter.
-    let seed = 37421;
-    const random = () => {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      return seed / 4294967296;
-    };
-    const shades = [
-      "#8d9c73",
-      "#a1a477",
-      "#6d8765",
-      "#8a9463",
-      "#b0ab80",
-      "#72875b",
-      "#9da079",
-    ];
-    for (let x = 0; x < 2048; x += 64)
-      for (let y = 0; y < 2048; y += 64) {
-        ctx.fillStyle = shades[Math.floor(random() * shades.length)];
-        ctx.fillRect(x + 1, y + 1, 62, 62);
-        ctx.globalAlpha = 0.13;
-        ctx.strokeStyle = "#e7dfb7";
-        for (let j = 6; j < 64; j += 6) {
-          ctx.beginPath();
-          ctx.moveTo(x + j, y);
-          ctx.lineTo(x + j, y + 64);
-          ctx.stroke();
-        }
-        ctx.globalAlpha = 1;
-      }
-    ctx.lineWidth = 8;
-    ctx.strokeStyle = "#b6bdab";
-    for (let i = 0; i < 5; i++) {
-      ctx.beginPath();
-      ctx.moveTo(i * 480, 0);
-      ctx.lineTo(i * 480 + 190, 2048);
-      ctx.stroke();
-    }
-    ctx.beginPath();
-    for (let y = 0; y <= 2048; y += 16) {
-      const x = 1050 + Math.sin(y / 260) * 155 + Math.sin(y / 73) * 30;
-      if (y === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.strokeStyle = "#597e83";
-    ctx.lineWidth = 26;
-    ctx.stroke();
-    const texture = new THREE.CanvasTexture(c);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(4, 4);
-    texture.anisotropy = Math.min(
-      8,
-      this.renderer.capabilities.getMaxAnisotropy(),
-    );
-    this.textures.push(texture);
-    const geometry = new THREE.PlaneGeometry(100000, 100000, 180, 180);
-    geometry.rotateX(-Math.PI / 2);
-    const p = geometry.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i),
-        z = p.getZ(i);
-      const radius = Math.hypot(x, z);
-      const ridge = Math.max(0, Math.min(1, (radius - 4500) / 9000));
-      p.setY(
-        i,
-        ridge *
-          (190 +
-            150 * Math.sin(x / 2400) * Math.cos(z / 1800) +
-            85 * Math.sin((x + z) / 1100)),
-      );
-    }
-    geometry.computeVertexNormals();
-    const terrain = new THREE.Mesh(
-      geometry,
-      new THREE.MeshStandardMaterial({
-        map: texture,
-        roughness: 1,
-        metalness: 0,
-      }),
-    );
-    terrain.receiveShadow = true;
-    return terrain;
-  }
   setSimulation(sim: FlightSimulationResponse) {
     this.simulation = sim;
     const first = sim.frames[0];
@@ -290,21 +241,15 @@ export class FlightScene {
       first ? nedToWorld(first.position_m) : new THREE.Vector3(),
     );
     this.origin.y = 0;
-    const points: THREE.Vector3[] = [];
-    this.trailTimes = [];
-    // 10 Hz is sufficient for the displayed path; always retain the terminal point.
-    for (let i = 0; i < sim.frames.length; i += 10) {
-      points.push(nedToWorld(sim.frames[i].position_m).sub(this.origin));
-      this.trailTimes.push(sim.frames[i].t_s);
-    }
-    const final = sim.frames.at(-1);
-    if (final && this.trailTimes.at(-1) !== final.t_s) {
-      points.push(nedToWorld(final.position_m).sub(this.origin));
-      this.trailTimes.push(final.t_s);
-    }
     this.trail.geometry.dispose();
-    this.trail.geometry = new THREE.BufferGeometry().setFromPoints(points);
-    this.trail.geometry.setDrawRange(0, 0);
+    this.motion = prepareMotion(sim.frames, this.origin);
+    this.trail.geometry = this.motion.path;
+    const clearRadius = Math.max(4200, this.motion.radius);
+    if (clearRadius !== this.clearRadius) {
+      this.terrain.geometry.dispose();
+      this.terrain.geometry = terrainGeometry(clearRadius);
+      this.clearRadius = clearRadius;
+    }
     this.orbitYaw = 0.8;
     this.orbitPitch = 0.32;
     this.orbitRadius = 16;
@@ -318,6 +263,18 @@ export class FlightScene {
     this.height = Math.max(1, height);
     this.renderer.setPixelRatio(Math.min(2, Math.max(1, pixelRatio)));
     this.renderer.setSize(this.width, this.height, false);
+    // Match the drawing buffer so small force labels retain their aspect and
+    // sharpness on phones as well as in the fixed-resolution MP4 compositor.
+    if (
+      this.hudCanvas.width !== this.canvas.width ||
+      this.hudCanvas.height !== this.canvas.height
+    ) {
+      // WebGL allocates immutable storage for this CanvasTexture.
+      this.hudTexture.dispose();
+      this.hudCanvas.width = this.canvas.width;
+      this.hudCanvas.height = this.canvas.height;
+      this.hudTexture.needsUpdate = true;
+    }
   }
   render(time: number, options: SceneOptions) {
     if (this.disposed || this.contextLost) return;
@@ -330,19 +287,15 @@ export class FlightScene {
     const aircraft = this.aircraft.root;
     aircraft.position.copy(nedToWorld(frame.position_m).sub(this.origin));
     aircraft.quaternion.copy(bodyToWorld(frame.quaternion));
-    this.aircraft.update(frame);
+    const turns = this.motion.seek(frame, aircraft.position);
+    this.aircraft.update(frame, turns);
     aircraft.updateMatrixWorld(true);
-    this.sky.position.copy(aircraft.position);
-    this.sun.position
-      .copy(aircraft.position)
-      .add(new THREE.Vector3(-35, 55, 25));
+
+    this.sun.position.copy(aircraft.position).addScaledVector(sunlight, 65);
     this.sun.target.position.copy(aircraft.position);
     this.sun.target.updateMatrixWorld();
-    let count = 0;
-    while (count < this.trailTimes.length && this.trailTimes[count] <= time)
-      count++;
-    this.trail.geometry.setDrawRange(0, count);
-    this.trail.visible = options.showTrail;
+    this.trail.visible =
+      options.showTrail && this.trail.geometry.instanceCount > 0;
     const forces = forceVectors(frame);
     for (const key of Object.keys(
       this.arrows,
@@ -361,8 +314,10 @@ export class FlightScene {
         );
       }
     }
-    drawPfd(this.panelContext, 600, 760, frame, { baroHpa: options.baroHpa });
-    this.panelTexture.needsUpdate = true;
+    if (options.view === "cockpit" || options.view === "split") {
+      drawPfd(this.panelContext, 600, 760, frame, { baroHpa: options.baroHpa });
+      this.panelTexture.needsUpdate = true;
+    }
     this.renderer.setScissorTest(false);
     this.renderer.setViewport(0, 0, this.width, this.height);
     this.renderer.clear(true, true, true);
@@ -373,6 +328,10 @@ export class FlightScene {
       this.drawView(frame, "cockpit", left, this.width - left);
       this.renderer.setScissorTest(false);
     } else this.drawView(frame, options.view, 0, this.width);
+    const needsOverlay =
+      options.view === "split" ||
+      (options.view === "cockpit" ? options.showVision : options.showForces);
+    if (!needsOverlay) return;
     this.drawHud(frame, options);
     this.renderer.setViewport(0, 0, this.width, this.height);
     this.renderer.clearDepth();
@@ -410,10 +369,11 @@ export class FlightScene {
       camera.fov = 38;
       // The aerobatic reference azimuth remains fixed through vertical flight.
       // A projected nose heading would flip the camera 180° at a loop apex.
-      const cameraAttitude =
-        view === "chase" && this.simulation?.scenario === "coordinated_turn"
-          ? q
-          : bodyToWorld(this.simulation!.frames[0].quaternion);
+      const followsHeading =
+        view === "chase" && this.simulation?.scenario === "coordinated_turn";
+      const cameraAttitude = followsHeading
+        ? q
+        : bodyToWorld(this.simulation!.frames[0].quaternion);
       const forward = new THREE.Vector3(1, 0, 0).applyQuaternion(
         cameraAttitude,
       );
@@ -424,24 +384,33 @@ export class FlightScene {
         forward,
         new THREE.Vector3(0, 1, 0),
       );
-      const yaw = view === "orbit" ? this.orbitYaw : 0.8,
-        pitch = view === "orbit" ? this.orbitPitch : 0.24;
+      const yaw = view === "orbit" ? this.orbitYaw : 1.03,
+        pitch = view === "orbit" ? this.orbitPitch : 0.112;
       // Heading follows the state; roll/pitch remain visible against the world horizon.
+      // Widen through bank entry. Hold distance for loops and rolls to avoid
+      // pulsing the zoom twice per revolution.
+      const up = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+      const chaseRadius = followsHeading ? 12.3 + 4.7 * (1 - up.y * up.y) : 16;
       const radius =
-        (view === "orbit" ? this.orbitRadius : 16) *
+        (view === "orbit" ? this.orbitRadius : chaseRadius) *
         Math.max(1, 1.25 / camera.aspect);
       camera.position
         .copy(target)
         .addScaledVector(forward, -Math.cos(yaw) * Math.cos(pitch) * radius)
         .addScaledVector(right, Math.sin(yaw) * Math.cos(pitch) * radius);
       camera.position.y += Math.sin(pitch) * radius;
-      camera.lookAt(target.clone().add(new THREE.Vector3(0, 0.18, 0)));
+      camera.lookAt(
+        target
+          .clone()
+          .add(new THREE.Vector3(0, this.width < 600 ? -0.82 : -0.22, 0)),
+      );
       for (const key of Object.keys(
         this.arrows,
       ) as (keyof typeof FORCE_COLORS)[])
         this.arrows[key].visible =
           !!this.lastOptions?.showForces && Math.abs(frame.forces_n[key]) > 1;
     }
+    this.sky.position.copy(camera.position);
     camera.updateProjectionMatrix();
     this.renderer.setViewport(x, 0, width, this.height);
     this.renderer.setScissor(x, 0, width, this.height);
@@ -452,8 +421,8 @@ export class FlightScene {
       w = this.hudCanvas.width,
       h = this.hudCanvas.height;
     ctx.clearRect(0, 0, w, h);
-    const scale = this.width / this.height;
-    ctx.font = '500 18px "IBM Plex Mono", monospace';
+    if (this.simulation)
+      drawVisionCue(ctx, w, h, this.simulation, this.lastTime, options);
     if (options.view === "split") {
       ctx.fillStyle = "rgba(210,231,242,.55)";
       ctx.fillRect(w * 0.6 - 1, 0, 2, h);
@@ -461,24 +430,37 @@ export class FlightScene {
     // The legend accompanies physical direction arrows and discloses compressed lengths.
     if (options.showForces && options.view !== "cockpit") {
       const keys = Object.keys(FORCE_COLORS) as (keyof typeof FORCE_COLORS)[];
-      const legendWidth = Math.min(w - 60, scale > 2 ? 1080 : 1500);
-      ctx.fillStyle = "rgba(7,22,34,.80)";
-      ctx.fillRect(20, 78, legendWidth, 47);
-      ctx.font = '500 17px "IBM Plex Mono", monospace';
-      let x = 34;
-      for (const key of keys) {
+      // Lay text out in viewport pixels. In split mode keep the force
+      // readouts on the external view, outside the pilot's visual field.
+      ctx.save();
+      ctx.scale(w / this.width, h / this.height);
+      const available = this.width * (options.view === "split" ? 0.6 : 1);
+      const splitColumns = available >= 315 && available < 620;
+      const boxWidth = Math.min(249, available - 16);
+      const fontSize = Math.min(11, (boxWidth / 2 - 14) / 8.5);
+      const top = this.width < 600 ? 49 : 59;
+      ctx.fillStyle = "rgba(7,22,34,.84)";
+      if (splitColumns) {
+        ctx.fillRect(8, top, 125, 58);
+        ctx.fillRect(available - 133, top, 125, 40);
+      } else ctx.fillRect(8, top, boxWidth, 58);
+      ctx.font = `500 ${fontSize}px "IBM Plex Mono", monospace`;
+      for (const [i, key] of keys.entries()) {
+        const x =
+          14 + (i % 2) * (splitColumns ? available - 141 : boxWidth / 2);
+        const y = top + 15 + Math.floor(i / 2) * 18;
         ctx.fillStyle = `#${FORCE_COLORS[key].toString(16).padStart(6, "0")}`;
-        ctx.fillRect(x, 96, 8, 8);
+        ctx.fillRect(x, y - 7, 5, 5);
         ctx.fillText(
           `${key.toUpperCase()} ${(frame.forces_n[key] / 1000).toFixed(1)} kN`,
-          x + 16,
-          105,
+          x + 9,
+          y,
         );
-        x += 205;
       }
       ctx.fillStyle = "#c1d0d9";
-      ctx.font = "14px sans-serif";
-      ctx.fillText("arrow lengths capped", x + 5, 105);
+      ctx.font = "11px sans-serif";
+      ctx.fillText("Arrow lengths capped", 14, top + 51);
+      ctx.restore();
     }
     this.hudTexture.needsUpdate = true;
   }

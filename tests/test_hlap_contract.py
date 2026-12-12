@@ -14,7 +14,8 @@ class HlapContractTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "fixture.dat"
             # time, G, Geff, reserve, cerebral flow, FOG, FON, BO reserve, HLAP, flags
-            source.write_text("0 1 1 9 70 3 4 5 92 1 1 1\n1000 4 4 6 12 3 4 5 83 1 1 1\n")
+            # Use native 1 Hz periodic rows. The first one represents 999 ms.
+            source.write_text("1 1 1 9 70 3 4 5 92 0 0 0\n2 4 4 6 12 3 4 5 83 0 0 0\n")
             result = _parse_cgem_output(source)
             self.assertEqual(result.hlap_values, [92.0, 83.0])
             self.assertEqual(result.f_con_values, [70.0, 12.0])
@@ -26,6 +27,8 @@ class HlapContractTest(unittest.TestCase):
         self.assertEqual(row["status"], "ok")
         self.assertEqual(row["hlap_min"], 83.0)
         self.assertEqual(row["f_con_min"], 12.0)
+        self.assertEqual(row["f_vis_min"], 3.0)
+        self.assertEqual(row["f_bo_min"], 4.0)
         self.assertEqual(row["c_bank_min"], 6.0)
         self.assertEqual(get_target("hlap_min").units, "mmHg")
         self.assertIn("heart-level mean arterial pressure", get_target("hlap_min").description)

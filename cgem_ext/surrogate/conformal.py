@@ -92,13 +92,13 @@ def _per_stratum_quantile(
     finite = np.isfinite(scores)
     if not finite.any():
         raise ValueError("no finite scores available for calibration")
-    scores, strata = scores[finite], strata[finite]
+    finite_scores, strata = scores[finite], strata[finite]
 
     stratum_to_q: dict[str, float] = {}
     info_list: list[StratumInfo] = []
     counts = []
     for stratum in np.unique(strata):
-        group = scores[strata == stratum]
+        group = finite_scores[strata == stratum]
         n = len(group)
         name = str(stratum)
         counts.append((name, n))
@@ -110,8 +110,8 @@ def _per_stratum_quantile(
     return stratum_to_q, MondrianFit(
         alpha=alpha,
         strata=tuple(info_list),
-        fallback_quantile=_finite_quantile(scores, alpha),
-        n_calibration=len(scores),
+        fallback_quantile=_finite_quantile(finite_scores, alpha),
+        n_calibration=len(finite_scores),
         category_counts=tuple(counts),
     )
 
@@ -120,8 +120,11 @@ def _provenance(fit: MondrianFit, category: str) -> IntervalProvenance:
     count = dict(fit.category_counts).get(category, 0)
     if any(info.name == category for info in fit.strata):
         return IntervalProvenance("category", count, count)
-    scope = "global" if fit.fallback_quantile is not None else "unavailable"
-    return IntervalProvenance(scope, fit.n_calibration, count)
+    return IntervalProvenance(
+        "global" if fit.fallback_quantile is not None else "unavailable",
+        fit.n_calibration,
+        count,
+    )
 
 
 def _widths(

@@ -48,3 +48,34 @@ def test_group_sensitivity_is_disjoint_complete_and_deterministic():
     assert not any(maneuver_ids[i] & maneuver_ids[j] for i, j in [(0, 1), (0, 2), (1, 2)])
     assert sorted(np.concatenate(split).tolist()) == list(range(len(frame)))
     assert all(np.array_equal(a, b) for a, b in zip(split, split_by_maneuver(frame, seed=42), strict=True))
+
+
+def test_custom_overlap_matches_inputs_before_checking_targets():
+    from cgem_ext.surrogate import TARGETS
+    from scripts.run_calibration_audit import custom_input_overlap
+
+    base = {
+        "arm": "custom", "maneuver": "loop", "dehydration_level": 0.0,
+        "gsuit_max_psi": 0.0, "gsuit_coverage_fraction": 0.0, "agsm_effectiveness": 0.0,
+        "pbg_max_mmhg": 0.0, "g_tolerance_multiplier": 1.0,
+        **{spec.name: np.nan if spec.censored else 1.0 for spec in TARGETS},
+    }
+    train = pd.DataFrame([base, {**base, "maneuver": "roll", "arm": "standard"}])
+    cal = pd.DataFrame([{**base, "g_tolerance_multiplier": 1.15}])
+    test = pd.DataFrame([
+        {**base, "g_tolerance_multiplier": 0.85},
+        {**base, "agsm_effectiveness": 0.5},
+        {**base, "maneuver": "roll"},
+    ])
+    result = custom_input_overlap(train, cal, test)
+    assert result["custom_rows_train_calibration_test"] == [1, 1, 3]
+    assert result["groups_with_multiple_multipliers"] == 1
+    assert result["groups_with_discordant_targets"] == 0
+    assert result["calibration_rows_matching_training_inputs"] == 1
+    assert result["test_rows_matching_training_inputs"] == 1
+
+    test.loc[0, "time_to_gloc_s"] = 5.0
+    assert custom_input_overlap(train, cal, test)["groups_with_discordant_targets"] == 1
+    test.loc[0, "dehydration_level"] = np.nan
+    with pytest.raises(ValueError, match="complete settings"):
+        custom_input_overlap(train, cal, test)

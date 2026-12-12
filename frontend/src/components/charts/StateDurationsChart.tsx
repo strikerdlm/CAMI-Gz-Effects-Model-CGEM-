@@ -1,138 +1,91 @@
-/**
- * State Durations Bar Chart
- * 
- * Horizontal bar chart showing time spent in each physiological state.
- * Critical for safety assessment and risk quantification.
- */
-
 import React, { useMemo } from 'react';
 import { BaseChart, type ChartOption } from './BaseChart';
-import { STATE_COLORS } from '../../utils/constants';
-import type { StateDurations, PhysiologicalState } from '../../types';
+import type { StateSummary } from '../../utils/cgemStates';
 
 interface StateDurationsChartProps {
-  durations: StateDurations;
+  summary: StateSummary;
   title?: string;
   height?: number;
 }
 
-const STATE_LABELS: Record<PhysiologicalState, string> = {
-  normal: 'Normal',
-  caution: 'Caution',
-  greyout: 'Greyout',
-  blackout: 'Blackout',
-  gloc: 'G-LOC',
-  redout: 'Redout',
-};
-
 export const StateDurationsChart: React.FC<StateDurationsChartProps> = ({
-  durations,
-  title = 'Time in Physiological States',
+  summary,
+  title = 'Modeled loss duration',
   height = 350,
 }) => {
   const option = useMemo<ChartOption>(() => {
-    const states: PhysiologicalState[] = ['normal', 'caution', 'greyout', 'blackout', 'gloc', 'redout'];
-    const labels = states.map(s => STATE_LABELS[s]);
-    const values = states.map(s => durations[s] || 0);
-    const colors = states.map(s => STATE_COLORS[s]);
-    const totalTime = values.reduce((sum, v) => sum + v, 0);
-
+    const { channels, observed, anyLossSeconds } = summary;
+    const labels = [...channels.map(channel => channel.name), 'Any loss'];
+    const values = [...channels.map(channel => channel.lossSeconds), anyLossSeconds];
     return {
       backgroundColor: 'transparent',
       title: {
         text: title,
-        subtext: `Total: ${totalTime.toFixed(1)}s`,
+        subtext: `${observed.toFixed(3)} s from first sample to end`,
         left: 'center',
         top: 10,
-        textStyle: {
-          color: '#f1f5f9',
-          fontSize: 16,
-          fontWeight: 600,
-        },
-        subtextStyle: {
-          color: '#94a3b8',
-          fontSize: 12,
-        },
+        textStyle: { color: '#f1f5f9', fontSize: 16 },
+        subtextStyle: { color: '#94a3b8', fontSize: 12 },
       },
       tooltip: {
-        trigger: 'axis',
-        axisPointer: { type: 'shadow' },
+        trigger: 'item',
+        confine: true,
         backgroundColor: 'rgba(15, 23, 42, 0.95)',
-        borderColor: 'rgba(71, 85, 105, 0.5)',
         textStyle: { color: '#f1f5f9' },
-        formatter: (params: { name: string; data: { value: number }; color: string }[]) => {
-          const p = params[0];
-          const percent = totalTime > 0 ? ((p.data.value / totalTime) * 100).toFixed(1) : '0';
-          return `<div style="display:flex;align-items:center;gap:6px;">
-                    <span style="width:12px;height:12px;border-radius:2px;background:${p.color};"></span>
-                    <span style="font-weight:600;">${p.name}</span>
-                  </div>
-                  <div>Duration: ${p.data.value.toFixed(2)}s</div>
-                  <div>Percentage: ${percent}%</div>`;
+        formatter: ({ dataIndex, value }: { dataIndex: number; value: number }) => {
+          const fraction = observed > 0 ? ` · ${(100 * value / observed).toFixed(1)}%` : '';
+          return `${labels[dataIndex]}<br/>${value.toFixed(3)} s${fraction}`;
         },
       },
-      grid: {
-        left: 80,
-        right: 60,
-        top: 70,
-        bottom: 30,
-      },
+      grid: { left: 76, right: 80, top: 72, bottom: 50 },
       xAxis: {
         type: 'value',
+        max: observed || 1,
         name: 'Duration (s)',
         nameLocation: 'middle',
-        nameGap: 25,
-        nameTextStyle: { color: '#94a3b8', fontSize: 12 },
-        axisLabel: { color: '#94a3b8', fontSize: 11 },
-        axisLine: { lineStyle: { color: '#475569' } },
-        splitLine: {
-          lineStyle: { color: 'rgba(71, 85, 105, 0.2)', type: 'dashed' },
-        },
+        nameGap: 28,
+        nameTextStyle: { color: '#94a3b8' },
+        axisLabel: { color: '#94a3b8', fontSize: 11, hideOverlap: true },
+        splitLine: { lineStyle: { color: '#273747', type: 'dashed' } },
       },
       yAxis: {
         type: 'category',
+        inverse: true,
         data: labels,
-        axisLabel: { color: '#e2e8f0', fontSize: 12, fontWeight: 500 },
-        axisLine: { lineStyle: { color: '#475569' } },
+        axisLabel: { color: '#e2e8f0' },
+        axisLine: { show: false },
+        axisTick: { show: false },
       },
       series: [{
         type: 'bar',
+        showBackground: true,
+        backgroundStyle: { color: '#233243' },
         data: values.map((value, i) => ({
           value,
-          itemStyle: {
-            color: {
-              type: 'linear',
-              x: 0, y: 0, x2: 1, y2: 0,
-              colorStops: [
-                { offset: 0, color: colors[i] },
-                { offset: 1, color: `${colors[i]}88` },
-              ],
-            },
-            borderRadius: [0, 4, 4, 0],
-          },
+          itemStyle: { color: channels[i]?.color ?? '#5fd9c0', borderRadius: [0, 3, 3, 0] },
         })),
-        barWidth: '60%',
+        barWidth: '55%',
         label: {
           show: true,
           position: 'right',
-          color: '#94a3b8',
+          color: '#c4d2e0',
           fontSize: 11,
-          formatter: (params: { value: number }) => 
-            params.value > 0 ? `${params.value.toFixed(1)}s` : '',
-        },
-        emphasis: {
-          itemStyle: {
-            shadowBlur: 10,
-            shadowColor: 'rgba(0, 0, 0, 0.3)',
-          },
+          formatter: ({ value }: { value: number }) => `${value.toFixed(3)} s`,
         },
       }],
-      animation: true,
-      animationDuration: 600,
+      animationDuration: 350,
     };
-  }, [durations, title]);
+  }, [summary, title]);
 
-  return <BaseChart option={option} height={height} />;
+  return (
+    <>
+      <BaseChart option={option} height={height} />
+      <p className="text-xs text-surface-400">
+        CGEM flags hold until the next sample or run end. Channels can overlap.
+        Any loss counts overlapping time once.
+      </p>
+    </>
+  );
 };
 
 export default StateDurationsChart;

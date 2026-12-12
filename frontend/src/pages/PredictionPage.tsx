@@ -34,7 +34,7 @@ import { GForceLineChart, CerebralFlowChart } from '../components/charts';
 import { MANEUVERS_BY_ID as AEROBATIC_PROFILES } from '../data/maneuvers';
 import { STANDARD_PROFILES, DEFAULT_COUNTERMEASURES } from '../utils/constants';
 import { buildTimeSeries } from '../utils/calculations';
-import type { CGEMResult } from '../types';
+import { adaptCgemRun } from '../services/runCgemAdapter';
 import {
   apiErrorMessage,
   cgemApiBaseURL,
@@ -43,7 +43,6 @@ import {
   useVersion,
 } from '../services/cgemApi';
 import type {
-  CGEMRunResponse,
   PilotConfigRequest,
   PredictionRequest,
   PredictionResponse,
@@ -71,29 +70,8 @@ function buildRequest(
   };
 }
 
-/** Adapt a CGEMRunResponse into the shape the legacy charts expect. */
-function adaptCGEMRunToResult(r: CGEMRunResponse): CGEMResult {
-  return {
-    time_to_greyout_s: r.time_to_greyout_s,
-    time_to_blackout_s: r.time_to_blackout_s,
-    time_to_gloc_s: r.time_to_gloc_s,
-    times_s: r.data['Time(s)'],
-    g_values: r.data.G,
-    geff_values: r.data.G_eff,
-    flags_n2: r.data.Conscious,
-    flags_ne2: r.data.Greyout,
-    flags_non2: r.data.Blackout,
-    c_bank_values: r.data['c_bank(s)'],
-    bo_bank_values: r.data['bo_bank(s)'],
-    f_con_values: r.data['F_con(dl/min)'],
-    f_vis_values: r.data['F_vis(dl/min)'],
-    f_bo_values: r.data['F_bo(dl/min)'],
-    hlap_values: r.data['HLAP(mmHg)'],
-  };
-}
-
 const formatTime = (t: number | null | undefined): string =>
-  t === null || t === undefined ? '—' : `${t.toFixed(2)}s`;
+  t === null || t === undefined ? '—' : `${t.toFixed(3)} s`;
 
 export const PredictionPage: React.FC = () => {
   const prefs = useUserPrefs();
@@ -128,9 +106,13 @@ export const PredictionPage: React.FC = () => {
     });
   };
 
-  const prediction: PredictionResponse | undefined = predictMutation.data;
-  const cgemRun: CGEMResult | null = runCgemMutation.data
-    ? adaptCGEMRunToResult(runCgemMutation.data)
+  // Editing the request invalidates previous results, even while an old
+  // mutation is still in flight. React Query retains the submitted variables.
+  const prediction: PredictionResponse | undefined =
+    predictMutation.variables === requestBody ? predictMutation.data : undefined;
+  const cgemRun = runCgemMutation.variables?.pilot === requestBody.pilot &&
+    runCgemMutation.data?.maneuver === selectedProfileId
+    ? adaptCgemRun(runCgemMutation.data)
     : null;
 
   const apiReachable = !versionQuery.isError;
@@ -266,7 +248,7 @@ export const PredictionPage: React.FC = () => {
                   className="w-full"
                 />
                 <span className="text-sm text-surface-400">
-                  {countermeasures.gsuit_max_psi} PSI
+                  {countermeasures.gsuit_max_psi} PSI · {(requestBody.pilot.gsuit_coverage_fraction * 100).toFixed(0)}% coverage
                 </span>
               </div>
               <div>
@@ -292,15 +274,17 @@ export const PredictionPage: React.FC = () => {
                 </span>
               </div>
               <div>
-                <label className="block text-sm font-medium text-surface-300 mb-2">
-                  Dehydration level
+                <label htmlFor="dehydration-index" className="block text-sm font-medium text-surface-300 mb-2">
+                  Dehydration index
                 </label>
                 <input
+                  id="dehydration-index"
+                  disabled={whoProfile !== null}
                   type="range"
                   min={0}
                   max={1}
                   step={0.1}
-                  value={countermeasures.dehydration_level}
+                  value={requestBody.pilot.dehydration_level}
                   onChange={(e) =>
                     setCountermeasures({
                       ...countermeasures,
@@ -310,7 +294,9 @@ export const PredictionPage: React.FC = () => {
                   className="w-full"
                 />
                 <span className="text-sm text-surface-400">
-                  {(countermeasures.dehydration_level * 100).toFixed(0)} %
+                  {whoProfile === null
+                    ? `${requestBody.pilot.dehydration_level.toFixed(1)} on a 0–1 model scale`
+                    : 'Available for custom subjects only'}
                 </span>
               </div>
             </div>
@@ -432,14 +418,19 @@ export const PredictionPage: React.FC = () => {
             </div>
             {cgemRun ? (
               <GForceLineChart
+                showZones={false}
+                showThresholds={false}
                 times={cgemRun.times_s}
                 gValues={cgemRun.g_values}
                 geffValues={cgemRun.geff_values}
-                title="Predicted G and effective G vs time (Fortran)"
+                duration={cgemRun.duration_s}
+                title="Signed Gz and effective G"
                 height={350}
               />
             ) : profile ? (
               <GForceLineChart
+                showZones={false}
+                showThresholds={false}
                 times={buildTimeSeries(profile.samples).times}
                 gValues={buildTimeSeries(profile.samples).gValues}
                 title={profile.id.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
@@ -462,7 +453,7 @@ export const PredictionPage: React.FC = () => {
             >
               <div className="chart-title">
                 <Brain className="w-5 h-5 text-accent-400" />
-                Cerebral blood flow
+                Cerebral and retinal flow proxies
               </div>
               <CerebralFlowChart result={cgemRun} height={350} />
             </motion.div>

@@ -78,6 +78,7 @@ export interface FlightSimulationResponse {
 export interface SceneOptions {
   view: "chase" | "orbit" | "cockpit" | "split";
   showForces: boolean;
+  showVision?: boolean;
   showTrail: boolean;
   baroHpa: number;
 }

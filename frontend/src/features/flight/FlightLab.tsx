@@ -3,6 +3,9 @@ import {
   ArrowDownToLine,
   ArrowLeft,
   Check,
+  Eye,
+  Gauge,
+  Plane,
   ChevronRight,
   Expand,
   Pause,
@@ -18,12 +21,7 @@ import {
   FlightTrace,
   InstrumentDisplay,
 } from "./FlightDisplays";
-import {
-  LESSONS,
-  flagLabel,
-  initialConfiguration,
-  physiologyCaption,
-} from "./lessonData";
+import { LESSONS, initialConfiguration, physiologyCaption } from "./lessonData";
 import {
   sampleFlight,
   samplePhysiology,
@@ -36,10 +34,9 @@ import type {
   SceneOptions,
 } from "./types";
 import { ExportDialog } from "./ExportDialog";
-import "@fontsource/ibm-plex-sans/400.css";
-import "@fontsource/ibm-plex-sans/500.css";
-import "@fontsource/ibm-plex-sans/600.css";
-import "@fontsource/ibm-plex-mono/400.css";
+import { exposureStats } from "./exposure";
+import { ResponseTimeline } from "./ResponseTimeline";
+import { visualState } from "./vision";
 import "./flight.css";
 
 function errorMessage(error: unknown): string {
@@ -84,6 +81,11 @@ export default function FlightLab() {
   const lab = useRef<HTMLDivElement>(null);
   const initial = useRef(config);
   const lesson = LESSONS.find((l) => l.id === config.scenario)!;
+  const lowerSpeedEntry = [
+    "coordinated_turn",
+    "aileron_roll",
+    "split_s",
+  ].includes(config.scenario);
   const frame = useMemo(
     () => (simulation ? sampleFlight(simulation.frames, time) : null),
     [simulation, time],
@@ -92,6 +94,15 @@ export default function FlightLab() {
     () => samplePhysiology(simulation?.physiology.result, time),
     [simulation, time],
   );
+  const exposure = useMemo(
+    () => (simulation ? exposureStats(simulation.frames) : null),
+    [simulation],
+  );
+  const cockpit = options.view === "cockpit" || options.view === "split";
+  const showCue =
+    cockpit &&
+    options.showVision &&
+    simulation?.physiology.status === "available";
   const phase = simulation
     ? phaseForFrame(simulation.phases, frame)
     : undefined;
@@ -100,31 +111,43 @@ export default function FlightLab() {
     timeRef.current = t;
     setTime(t);
   }, []);
-  const generate = useCallback(async (request: FlightSimulationRequest) => {
-    abort.current?.abort();
-    const controller = new AbortController();
-    abort.current = controller;
-    setLoading(true);
-    setError("");
-    setSimulation(null);
-    setPlaying(false);
-    setTime(0);
-    timeRef.current = 0;
-    try {
-      const { data } = await cgemHttp.post<FlightSimulationResponse>(
-        "/simulate-flight",
-        request,
-        { signal: controller.signal, timeout: 90_000 },
-      );
-      if (controller.signal.aborted) return;
-      setSimulation(data);
-      setSubmitted(request);
-    } catch (e) {
-      if (!controller.signal.aborted) setError(errorMessage(e));
-    } finally {
-      if (!controller.signal.aborted) setLoading(false);
-    }
-  }, []);
+  const generate = useCallback(
+    async (request: FlightSimulationRequest, previewLoss = false) => {
+      abort.current?.abort();
+      const controller = new AbortController();
+      abort.current = controller;
+      setLoading(true);
+      setError("");
+      setSimulation(null);
+      setPlaying(false);
+      setTime(0);
+      timeRef.current = 0;
+      try {
+        const { data } = await cgemHttp.post<FlightSimulationResponse>(
+          "/simulate-flight",
+          request,
+          { signal: controller.signal, timeout: 90_000 },
+        );
+        if (controller.signal.aborted) return;
+        setSimulation(data);
+        setSubmitted(request);
+        const result = data.physiology.result;
+        if (previewLoss && result) {
+          const first = [
+            result.time_to_greyout_s,
+            result.time_to_blackout_s,
+            result.time_to_gloc_s,
+          ].filter((t): t is number => t !== null);
+          if (first.length) seek(Math.max(0, Math.min(...first) - 1));
+        }
+      } catch (e) {
+        if (!controller.signal.aborted) setError(errorMessage(e));
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    },
+    [seek],
+  );
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void generate(initial.current);
@@ -150,6 +173,14 @@ export default function FlightLab() {
     id = requestAnimationFrame(step);
     return () => cancelAnimationFrame(id);
   }, [playing, simulation, rate]);
+  useEffect(() => {
+    // A suspended tab must not jump over a loss event on return.
+    const pauseOnHide = () => {
+      if (document.hidden) setPlaying(false);
+    };
+    document.addEventListener("visibilitychange", pauseOnHide);
+    return () => document.removeEventListener("visibilitychange", pauseOnHide);
+  }, []);
   const changeConfig = (next: FlightSimulationRequest) => {
     abort.current?.abort();
     setConfig(next);
@@ -163,6 +194,20 @@ export default function FlightLab() {
     const next = { ...config, scenario: id, entry_ias_kts: null };
     changeConfig(next);
     void generate(next);
+  };
+  const visionExample = () => {
+    const preset = initialConfiguration();
+    preset.pilot.who_profile = 3;
+    changeConfig(preset);
+    setSettings(false);
+    setRate(0.5);
+    setOptions({
+      ...options,
+      view: "split",
+      showVision: true,
+      showForces: false,
+    });
+    void generate(preset, true);
   };
   const togglePlay = () => {
     if (simulation && time >= simulation.duration_s) {
@@ -183,13 +228,19 @@ export default function FlightLab() {
     <div className="flight-lab" ref={lab}>
       <header className="flight-heading">
         <div>
-          <div className="flight-eyebrow">CGEM / AIRCREW LEARNING LAB</div>
-          <h1>The aircraft. The load. The response.</h1>
+          <h1>Extra 300L flight lab</h1>
           <p>
-            Explore G awareness from outside the aircraft and inside the model.
+            Replay a maneuver and compare signed Gz with CGEM’s visual and
+            consciousness responses.
           </p>
         </div>
         <div className="flight-header-actions">
+          <button
+            onClick={visionExample}
+            title="Load a 4 G steep turn with FAA subject 3, relaxed, in split view at half speed"
+          >
+            <Eye size={16} /> Vision demo
+          </button>
           <button
             onClick={() => setSettings(!settings)}
             aria-expanded={settings}
@@ -256,6 +307,10 @@ export default function FlightLab() {
                   changeConfig({
                     ...config,
                     loading: e.target.value as "solo" | "dual",
+                    intensity_g: Math.min(
+                      config.intensity_g,
+                      e.target.value === "dual" ? 7 : 9,
+                    ),
                   })
                 }
               >
@@ -267,8 +322,8 @@ export default function FlightLab() {
               Entry IAS · kt
               <input
                 type="number"
-                min={80}
-                max={190}
+                min={lowerSpeedEntry ? 80 : 100}
+                max={lowerSpeedEntry ? 158 : 190}
                 step={1}
                 value={
                   Number.isFinite(config.entry_ias_kts ?? lesson.entry)
@@ -380,13 +435,10 @@ export default function FlightLab() {
 
       <div className="flight-status-line">
         <span>
-          <span className="flight-active-dot" /> EXTRA 300L{" "}
-          <span className="flight-muted">/</span>{" "}
+          <Plane size={14} /> EXTRA 300L <span className="flight-muted">/</span>{" "}
           {config.loading === "solo" ? "820 kg · SOLO" : "870 kg · DUAL"}
         </span>
-        <span className="flight-model-label">
-          POH-checked educational dynamics
-        </span>
+        <span className="flight-model-label">Educational simulation</span>
         <span>
           {loading
             ? "Computing flight + CGEM…"
@@ -441,6 +493,11 @@ export default function FlightLab() {
                       ? "EXTERIOR + COCKPIT"
                       : "EXTERNAL AIRCRAFT"}
                 </span>
+                {showCue && (
+                  <span className="flight-cue-label">
+                    Vision cue · {visualState(physiology)}
+                  </span>
+                )}
                 <button
                   className="flight-glass-button"
                   aria-label="Toggle fullscreen"
@@ -459,6 +516,9 @@ export default function FlightLab() {
                   </strong>
                 </div>
                 <div className="flight-current-phase">
+                  {physiology?.conscious === 1 && (
+                    <span className="flight-loc-label">CGEM · G-LOC</span>
+                  )}
                   <span>MANEUVER PHASE</span>
                   <strong>{frame?.phase}</strong>
                 </div>
@@ -484,32 +544,57 @@ export default function FlightLab() {
                   )}
                 </div>
                 <div className="flight-overlays">
-                  <button
-                    aria-pressed={options.showTrail}
-                    onClick={() =>
-                      setOptions({ ...options, showTrail: !options.showTrail })
-                    }
-                  >
-                    {options.showTrail && <Check size={12} />} Path
-                  </button>
-                  <button
-                    aria-pressed={options.showForces}
-                    onClick={() =>
-                      setOptions({
-                        ...options,
-                        showForces: !options.showForces,
-                      })
-                    }
-                  >
-                    {options.showForces && <Check size={12} />} Forces
-                  </button>
+                  {cockpit && (
+                    <button
+                      aria-pressed={!!showCue}
+                      aria-describedby="vision-note"
+                      title="Illustrate CGEM visual loss in the cockpit"
+                      disabled={simulation.physiology.status !== "available"}
+                      onClick={() =>
+                        setOptions({
+                          ...options,
+                          showVision: !options.showVision,
+                        })
+                      }
+                    >
+                      <Eye size={14} /> Vision cue
+                    </button>
+                  )}
+                  {options.view !== "cockpit" && (
+                    <>
+                      <button
+                        aria-pressed={options.showTrail}
+                        onClick={() =>
+                          setOptions({
+                            ...options,
+                            showTrail: !options.showTrail,
+                          })
+                        }
+                      >
+                        {options.showTrail && <Check size={12} />} Path
+                      </button>
+                      <button
+                        aria-pressed={options.showForces}
+                        onClick={() =>
+                          setOptions({
+                            ...options,
+                            showForces: !options.showForces,
+                          })
+                        }
+                      >
+                        {options.showForces && <Check size={12} />} Forces
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
             <aside className="flight-instrument-panel">
               <div className="flight-section-heading">
                 <span>PRIMARY FLIGHT DISPLAY</span>
-                <span className="flight-live-badge">LIVE</span>
+                <span className="flight-live-badge">
+                  {playing ? "PLAYING" : "PAUSED"}
+                </span>
               </div>
               {frame && (
                 <InstrumentDisplay frame={frame} baroHpa={options.baroHpa} />
@@ -572,7 +657,7 @@ export default function FlightLab() {
               type="range"
               min={0}
               max={simulation.duration_s}
-              step={0.01}
+              step={0.001}
               value={time}
               aria-label="Lesson time"
               onChange={(e) => seek(Number(e.target.value))}
@@ -591,6 +676,13 @@ export default function FlightLab() {
             </select>
           </section>
 
+          {cockpit && (
+            <p id="vision-note" className="flight-vision-note">
+              The optional mask illustrates peripheral loss and blackout at CGEM
+              event times. Its shading is schematic. The instruments alongside
+              the scene remain visible for teaching.
+            </p>
+          )}
           <div className="flight-learning-grid">
             <section className="flight-card flight-exposure">
               <div className="flight-section-heading">
@@ -602,11 +694,33 @@ export default function FlightLab() {
                   <i /> Flight Gz
                 </span>
                 <span>
-                  <i /> CGEM input samples
+                  <i /> CGEM output samples
                 </span>
                 <span>Dashed · aircraft ±{simulation.aircraft.g_limit} G</span>
               </div>
               <FlightTrace simulation={simulation} time={time} />
+              {exposure && (
+                <div className="flight-exposure-summary">
+                  <button
+                    onClick={() => seek(exposure.peak.t_s)}
+                    title="Seek to the highest signed Gz"
+                  >
+                    <Gauge size={15} /> Peak {exposure.peak.gz.toFixed(2)} G
+                  </button>
+                  <button
+                    onClick={() => seek(exposure.minimum.t_s)}
+                    title="Seek to the lowest signed Gz"
+                  >
+                    Min {exposure.minimum.gz.toFixed(2)} G
+                  </button>
+                  <span>
+                    Above +3 G <strong>{exposure.above3.toFixed(2)} s</strong>
+                  </span>
+                  <span>
+                    Below 0 G <strong>{exposure.belowZero.toFixed(2)} s</strong>
+                  </span>
+                </div>
+              )}
               <div className="flight-phase-list">
                 {simulation.phases.map((p, i) => {
                   const start = phaseStartTime(simulation.frames, p);
@@ -619,7 +733,7 @@ export default function FlightLab() {
                         if (start !== null) seek(start);
                       }}
                     >
-                      <span>{p.start_s.toFixed(1)}s</span>
+                      <span>{(start ?? p.start_s).toFixed(2)} s</span>
                       {p.name}
                     </button>
                   );
@@ -631,7 +745,8 @@ export default function FlightLab() {
                 <h2>Physiological response</h2>
                 <span className="flight-mono">ORIGINAL CGEM</span>
               </div>
-              {simulation.physiology.status === "unavailable" ? (
+              {simulation.physiology.status === "unavailable" ||
+              !simulation.physiology.result ? (
                 <p className="flight-error" role="status">
                   {simulation.physiology.reason ??
                     "The physiological model is unavailable for this run."}
@@ -661,54 +776,12 @@ export default function FlightLab() {
                       </strong>
                     </div>
                   </div>
-                  <div className="flight-flags">
-                    {(["greyout", "blackout", "conscious"] as const).map(
-                      (key) => (
-                        <div key={key} data-state={physiology?.[key]}>
-                          <span>
-                            {key === "conscious"
-                              ? "Consciousness"
-                              : key === "greyout"
-                                ? "Greyout"
-                                : "Blackout"}
-                          </span>
-                          <strong>{flagLabel(physiology?.[key])}</strong>
-                        </div>
-                      ),
-                    )}
-                  </div>
-                  <p className="flight-sample-note">
-                    {physiology
-                      ? `Native sample at ${physiology.time_s.toFixed(3)} s · held until the next reported value.`
-                      : "Flight starts at 0 s. Physiological values appear at the first reported sample."}
-                  </p>
-                  <div
-                    className="flight-predicted-events"
-                    aria-label="First predicted loss events"
-                  >
-                    <span>First loss in this run</span>
-                    {(
-                      [
-                        [
-                          "Greyout",
-                          simulation.physiology.result?.time_to_greyout_s,
-                        ],
-                        [
-                          "Blackout",
-                          simulation.physiology.result?.time_to_blackout_s,
-                        ],
-                        ["G-LOC", simulation.physiology.result?.time_to_gloc_s],
-                      ] as const
-                    ).map(([name, t]) =>
-                      t != null ? (
-                        <button key={name} onClick={() => seek(t)}>
-                          {name} · {t.toFixed(3)} s
-                        </button>
-                      ) : (
-                        <span key={name}>{name} · not reported</span>
-                      ),
-                    )}
-                  </div>
+                  <ResponseTimeline
+                    result={simulation.physiology.result}
+                    time={time}
+                    sample={physiology}
+                    seek={seek}
+                  />
                 </>
               )}
               <p className="flight-subject-note">
@@ -802,11 +875,11 @@ export default function FlightLab() {
               <p>
                 TXi-style instruments follow the supplied photographs and the{" "}
                 <a
-                  href="https://static.garmin.com/pumac/190-01717-10_u.pdf"
+                  href="https://static.garmin.com/pumac/190-01717-10_r.pdf"
                   target="_blank"
                   rel="noreferrer"
                 >
-                  Garmin TXi Pilot’s Guide
+                  Garmin TXi Pilot’s Guide (Rev R)
                 </a>
                 . This educational display does not emulate certified avionics,
                 navigation, or AHRS failure behavior.
@@ -820,6 +893,40 @@ export default function FlightLab() {
                   </li>
                 ))}
               </ul>
+              <h2>Reading the response</h2>
+              <p>
+                The +3 G and 0 G cutoffs describe exposure only. Times use
+                linear interpolation between flight frames. The dots show the G
+                values printed by CGEM. White cursors share one clock.
+              </p>
+              <p>
+                The{" "}
+                <a href="https://www.faa.gov/sites/faa.gov/files/OAM202305.pdf">
+                  FAA CGEM User’s Guide, Appendix C
+                </a>{" "}
+                defines the state changes. Visual warning can be absent during
+                rapid onset. The{" "}
+                <a href="https://doi.org/10.1017/S095252381500005X">
+                  Whinnery and Forster study
+                </a>{" "}
+                compared visual responses during ocular compression with prior
+                acceleration data.{" "}
+                <a href="https://doi.org/10.1007/s00421-016-3499-3">
+                  Eiken and colleagues
+                </a>{" "}
+                measured eye-level pressure and cerebral oxygenation during
+                prolonged centrifuge runs. These studies inform the separate
+                displays. Mask size and darkness are illustrative.
+              </p>
+              <p>
+                CGEM’s “Recovered” state means that the modeled function
+                returned.{" "}
+                <a href="https://doi.org/10.1177/0018720809359631">
+                  Tripp and colleagues
+                </a>{" "}
+                found that task performance could remain impaired after cerebral
+                oxygen saturation returned to baseline.
+              </p>
               <div className="flight-hashes">
                 Parameters: {simulation.provenance.parameter_sha256}
                 <br />G trace: {simulation.provenance.trace_sha256}

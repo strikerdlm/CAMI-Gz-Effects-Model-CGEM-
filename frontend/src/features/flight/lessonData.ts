@@ -79,17 +79,17 @@ export const flagLabel = (flag: number | undefined) =>
     : flag === 1
       ? "Loss"
       : flag === 2
-        ? "Recovery"
+        ? "Recovered"
         : "Awaiting sample";
 export function physiologyCaption(sample: PhysiologySample | null): string {
   if (!sample) return "Awaiting the first native CGEM sample.";
   if (sample.conscious === 1)
     return "CGEM predicts loss of consciousness at this point in the exposure.";
   if (sample.blackout === 1)
-    return "CGEM predicts blackout: the modeled visual response has crossed its loss criterion.";
+    return "CGEM reports blackout. Check the separate consciousness channel to see when its state changes.";
   if (sample.greyout === 1)
-    return "CGEM predicts greyout while the consciousness flag remains unchanged.";
+    return "CGEM reports a loss of peripheral vision. The central vision and consciousness channels remain separate.";
   if ([sample.conscious, sample.blackout, sample.greyout].includes(2))
-    return "A CGEM recovery flag is active. Recovery follows the modeled pressure, flow, and reserve response.";
-  return "Track head-level arterial pressure and the consciousness reserve as the exposure develops. A baseline flag is not an individual fitness assessment.";
+    return "CGEM reports a return of function in at least one channel. Flight-task performance requires a separate assessment.";
+  return "Compare heart-level mean arterial pressure with flow and the remaining consciousness reserve. The reserve is expressed in seconds of normal flow.";
 }

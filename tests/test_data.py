@@ -203,6 +203,7 @@ def test_generate_smoke_run(tmp_path: Path, cgem_binary_available: bool):
     assert metadata["rows_total"] > 0
     assert metadata["rows_error"] == 0
     assert metadata["smoke"] is True
+    assert metadata["custom_output_decoder"] == "custom-v2"
 
     df = pd.read_parquet(output)
 
