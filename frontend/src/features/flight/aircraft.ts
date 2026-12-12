@@ -72,12 +72,17 @@ export function createAircraft(loadSource = loadAircraftSource) {
   let propeller: THREE.Group | undefined;
   let disposed = false;
   let latestFrame: FlightFrame | undefined;
-  const update = (frame: FlightFrame) => {
+  let latestTurns = 0;
+  // Standalone snapshots assume a constant RPM. FlightScene passes the integral
+  // over the complete RPM history, including the current partial interval.
+  const update = (
+    frame: FlightFrame,
+    turns = (frame.t_s * frame.controls.rpm) / 60,
+  ) => {
     if (disposed) return;
     latestFrame = frame;
-    if (propeller)
-      propeller.rotation.x =
-        (((frame.t_s * frame.controls.rpm) / 60) % 1) * 2 * Math.PI;
+    latestTurns = turns;
+    if (propeller) propeller.rotation.x = (turns % 1) * 2 * Math.PI;
   };
   const ready = Promise.resolve()
     .then(loadSource)
@@ -163,7 +168,7 @@ export function createAircraft(loadSource = loadAircraftSource) {
           propeller.attach(parts.get(id)!);
         alignment.add(source);
         root.add(alignment);
-        if (latestFrame) update(latestFrame);
+        if (latestFrame) update(latestFrame, latestTurns);
         root.visible = true;
       } catch (error) {
         disposeResources(source);
@@ -196,4 +201,62 @@ export function createAircraft(loadSource = loadAircraftSource) {
       // Scene-owned cockpit instruments stay attached for the scene's disposal pass.
     },
   };
+}
+
+/** A two-blade sweep for the powered lessons. A hard-edged blade sampled at
+ * 30 fps can appear stationary or spin backwards. Fit a soft display proxy to
+ * the actual tip radius and pivot; its angle still follows the RPM integral.
+ * Opacity is illustrative, independent of the monitor's refresh rate.
+ */
+export function fitPropellerSweep(root: THREE.Group) {
+  const rotor = root.getObjectByName("propeller");
+  const blade = rotor?.getObjectByName("propeller-blade-a");
+  const opposite = rotor?.getObjectByName("propeller-blade-b");
+  if (!rotor || !(blade instanceof THREE.Mesh) || !opposite) return;
+  blade.updateWorldMatrix(true, false);
+  const relative = rotor.matrixWorld
+    .clone()
+    .invert()
+    .multiply(blade.matrixWorld);
+  const vertices = blade.geometry.getAttribute("position");
+  const v = new THREE.Vector3(),
+    tip = new THREE.Vector3();
+  let radius = 0;
+  for (let i = 0; i < vertices.count; i++) {
+    v.fromBufferAttribute(vertices, i).applyMatrix4(relative);
+    const r = Math.hypot(v.y, v.z);
+    if (r > radius) {
+      radius = r;
+      tip.copy(v);
+    }
+  }
+  if (!radius) return;
+  const disc = new THREE.Mesh(
+    new THREE.CircleGeometry(radius, 64).rotateY(Math.PI / 2),
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      vertexShader: `
+        varying vec2 xy;
+        void main() {
+          xy = uv*2. - 1.;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        }`,
+      fragmentShader: `
+        varying vec2 xy;
+        void main() {
+          float r = length(xy);
+          float streak = smoothstep(.2,1.,abs(xy.y)/max(r,.001));
+          vec3 paint = mix(vec3(.03,.05,.08),vec3(.7,.08,.12),smoothstep(.89,.92,r));
+          float alpha = (.075+.11*streak)*(1.-smoothstep(.97,1.,r));
+          gl_FragColor = vec4(paint,alpha);
+        }`,
+    }),
+  );
+  disc.position.x = tip.x;
+  disc.rotation.x = Math.atan2(tip.z, tip.y);
+  disc.name = "propeller-sweep";
+  rotor.add(disc);
+  blade.visible = opposite.visible = false;
 }

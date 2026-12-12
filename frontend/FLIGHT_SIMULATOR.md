@@ -19,7 +19,7 @@ npm ci
 npm run dev -- --host 127.0.0.1 --port 5173
 ```
 
-Open `http://127.0.0.1:5173/simulator`. The API address follows the existing Settings preference or `VITE_API_URL`, with `http://localhost:8000` as the default. A missing CGEM binary produces an explicit unavailable-physiology state while leaving the flight inspectable.
+Open `http://127.0.0.1:5173/simulator`. The API address follows the existing Settings preference or `VITE_API_URL`, with `http://127.0.0.1:8000` as the default. A missing CGEM binary produces an explicit unavailable-physiology state while leaving the flight inspectable.
 
 ## Lesson controls
 
@@ -28,6 +28,28 @@ Open `http://127.0.0.1:5173/simulator`. The API address follows the existing Set
 - Solo defaults to 820 kg and ±10 G; dual uses 870 kg and ±8 G. These structural limits are distinct from the model's physiological event criteria. The selected subject defaults from Settings, with no suit, pressure breathing or AGSM. AGSM is an explicit modeled comparison.
 - Chase, orbit, cockpit and split views show one trajectory. The physical model has no occupant. Force vectors and the flown path can be toggled. Aircraft motion and propeller phase derive from the sampled frame. The supplied GLB has integrated, static control surfaces; control commands remain available in the lesson telemetry. RPM responses are estimated visual proxies.
 - The barometric setting changes indicated altitude on the instruments; it does not alter aircraft height or the CGEM prediction. ISA density affects dynamics. Altitude hypoxia is not part of this axial CGEM calculation.
+
+## Replaying visual symptoms
+
+**Vision demo** loads the default steep turn (140 KIAS, 6,000 ft, 820 kg, 4 G target) with FAA subject 3, relaxed. It switches to split view at 0.5× speed, enables the vision cue and pauses one simulation second before the first returned loss, bounded at zero. If the model returns no event, playback starts at zero. This example changes the open lesson only.
+
+1. Select **Play**. Watch the moving cursor cross the peripheral vision, blackout and consciousness rows. The blank segment before the first CGEM report is unobserved.
+2. Select any event button to inspect the state at that millisecond. Each channel holds the last reported state until the next change or run end. The totals cover the complete simulated exposure. Simultaneous losses contribute to each individual channel and only once to the dashboard’s **Any loss** duration.
+3. Toggle **Vision cue** in cockpit or split view. Peripheral loss shades the edge of the cockpit pane. Blackout masks that pane. G-LOC has an independent indicator. Outside views, the separate teaching display and control bar stay readable. The mask is optional, including in MP4 exports. Darkness and field geometry are illustrative, with no quantitative mapping to visual angle or luminance.
+4. Select **Peak** or **Min** to visit the first matching load extremum. The intervals above +3 G and below 0 G use linear crossings of the signed flight trace. These cutoffs describe load exposure. The model supplies the events independently. Amber dots are individual CGEM output samples.
+
+![Split view at the onset of modeled peripheral loss with the signed Gz trace and three independent event timelines](../docs/extra300l/vision-demo.webp)
+
+### Evidence behind the display
+
+| Source and study design | Implication for playback |
+|---|---|
+| [Copeland, CGEM User’s Guide, Appendix C](https://www.faa.gov/sites/faa.gov/files/OAM202305.pdf#page=26) and [native custom output](../src/cgem.f#L1466-L1545) | Peripheral and central retinal flow have separate columns. The native counters alternate loss and restored function. The shared decoder preserves repeat episodes. |
+| [Whinnery & Forster, 2015](https://doi.org/10.1017/S095252381500005X) compared ocular-pressure–induced retinal ischemia in 104 participants with prior acceleration data. | Changes in consciousness can occur without a preceding visual warning. Each flag drives its own channel. The study’s timing estimates are specific to its methods. |
+| [Eiken et al., 2017](https://doi.org/10.1007/s00421-016-3499-3) studied four-minute centrifuge plateaus at 2–3 G and 4–5 G. | Eye-level arterial pressure partially recovered while cerebral oxygenation remained suppressed. The displayed heart-level MAP, modeled flow and reserve represent different quantities. The study measured different sites and longer exposures than these lessons. |
+| [Tripp et al., 2009](https://doi.org/10.1177/0018720809359631) measured cerebral oxygenation, math and tracking performance in centrifuge runs. | Performance deficits persisted after oxygen saturation returned to baseline. “Recovered” labels a modeled function. Assessing flight-task recovery requires separate performance data. |
+
+The landscape is fictional. The ground remains at the solver’s reference elevation along the entire flight, with distant relief for orientation. The trail ends at the interpolated aircraft position. Propeller angle integrates piecewise-linear estimated RPM by the trapezoidal rule. The translucent disc approximates motion blur. Seeking reconstructs the same pose from the simulation clock. Backgrounding a tab pauses playback.
 
 ## Reference instruments and geometry
 
@@ -41,6 +63,8 @@ Heading refers to the simulation's true/local north; magnetic variation is not m
 
 The [Garmin TXi Pilot's Guide, 190-01717-10 Rev U](https://static.garmin.com/pumac/190-01717-10_u.pdf) supplies the unusual-attitude declutter thresholds: pitch greater than +30° or less than −20°, or absolute bank greater than 65°. This is a reference-informed educational display, not certified avionics emulation. It has no AHRS-failure or synthetic-terrain database model. Actual TXi aerobatic installation/software requirements must be obtained from the relevant approved avionics documents.
 
+The [TXi guide, Rev R, pp. 3-17 to 3-22](https://static.garmin.com/pumac/190-01717-10_r.pdf) informs pitch marks, chevrons, declutter and the true-airspeed-dependent standard-rate reference. The bank calculation uses the level, coordinated 3°/s relation in [FAA Order 8260.51, Appendix 2, §3](https://www.faa.gov/documentLibrary/media/Order/8260.51.pdf#page=49). The projection scale and heading/bank fade between 82° and 88° absolute pitch are teaching choices to avoid unstable Euler angles near vertical.
+
 ## Video
 
 Export video generates silent H.264 MP4 at 1920 × 1080 and 30 fps. Select all or part of the lesson. A frame's presentation timestamp is `i / 30`; its simulation time is `start + i × playbackRate / 30`. The end is exclusive, with the final video duration rounded up to a whole frame. The current camera mode, barometric setting and overlays are preserved; orbit uses the reference camera angle.
@@ -51,11 +75,15 @@ To pair a clip with its simulation, select **Prepare a provenance receipt (JSON)
 
 The versioned receipt records the finalized MP4 byte count and SHA-256; this digest can verify a renamed video, for example with `Get-FileHash -Algorithm SHA256` or `sha256sum`. It also records the parameter digest, the rounded-millisecond signed-Gz trace digest, model version, and the native CGEM executable digest when available. The Gz digest does not cover attitude or physiological output. Requested clip bounds, playback rate, planned count/duration and the actual planner's first/last sample times are recorded separately. The receipt reports when a floating-point boundary puts the last planned sample at the requested exclusive end; it does not modify the existing planner. It documents an educational export, not validation.
 
+### Overview preview
+
+[The five-second preview](public/steep-turn.webm) is a silent, pre-rendered excerpt of the default steep turn, sampled at 30 fps over [1.5, 6.5) s. It is independent of the selected catalog record. To reproduce the clip and first-frame poster with the API and Vite running at the addresses above, install FFmpeg with VP9 and WebP support, then run `node scripts/render-preview.mjs` from `frontend/` with Playwright Chromium available. The signed-load trace digest was `211d51639f5e2172ec749b61e1adf31a73f7de745ef5f80c38e6fb86de429363`. Rendered pixels vary with browser and graphics drivers.
+
 ## Scientific scope and provenance
 
 [Model documentation](../docs/extra300l/MODEL.md) describes the force equations, exact source revisions, estimated coefficients, actual trajectory drift, CGEM cadence and validation evidence. This is POH-checked education; the public information manual is not the current aircraft-specific approved POH, and the dynamics have not been calibrated with flight recordings. No spin, tumble, aerodynamic post-stall or unrestricted free-flight model is implied.
 
-The renderer converts world NED to Three.js east/up/south. Body axes are forward/right/down; the xyzw quaternion rotates body into NED. The authoritative signed load is the body-normal projection of specific force, not roll angle or pitch rate. Physiological values retain actual CGEM cadence and are held between samples. Flags 0/1/2 mean baseline/loss/recovery, including the legacy `Conscious` field, whose value 1 means loss of consciousness. No synthetic t=0 physiological record is inserted.
+The renderer converts world NED to Three.js east/up/south. Body axes are forward/right/down; the xyzw quaternion rotates body into NED. The authoritative signed load is the body-normal projection of specific force, not roll angle or pitch rate. Physiological values retain actual CGEM cadence and are held between samples. API flags 0/1/2 mean baseline/loss/restored function, including the legacy `Conscious` field, whose value 1 means loss of consciousness. No synthetic t=0 physiological record is inserted.
 
 ## Verification
 

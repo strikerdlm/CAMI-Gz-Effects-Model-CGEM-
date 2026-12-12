@@ -1,3 +1,4 @@
+import { sampleFlight } from "./timeline";
 import type { FlightSimulationResponse } from "./types";
 
 /** Fixed axes within a lesson, with separate aircraft-envelope markers. */
@@ -11,7 +12,7 @@ export function drawTrace(
   ctx.save();
   ctx.clearRect(0, 0, width, height);
   const left = 38,
-    right = width - 18,
+    right = width - 30,
     top = 15,
     bottom = height - 26;
   const extent = Math.max(
@@ -41,32 +42,36 @@ export function drawTrace(
     const t = (sim.duration_s * i) / 4;
     ctx.textAlign = "center";
     ctx.fillStyle = "#9dabb9";
-    ctx.fillText(`${t.toFixed(0)}s`, x(t), height - 10);
+    ctx.fillText(`${Number(t.toFixed(2))}s`, x(t), height - 10);
   }
   ctx.strokeStyle = "#6ddad5";
   ctx.lineWidth = 2;
   ctx.beginPath();
-  // One vertex per horizontal pixel, plus the final sample; no resampling of physiology.
-  const step = Math.max(1, Math.floor(sim.frames.length / width));
-  for (let i = 0; i < sim.frames.length; i += step) {
-    const f = sim.frames[i];
-    if (i === 0) ctx.moveTo(x(f.t_s), y(f.gz));
-    else ctx.lineTo(x(f.t_s), y(f.gz));
-  }
-  const last = sim.frames[sim.frames.length - 1];
-  ctx.lineTo(x(last.t_s), y(last.gz));
+  // Preserve short peaks even when several flight states share one pixel.
+  for (const f of sim.frames) ctx.lineTo(x(f.t_s), y(f.gz));
   ctx.stroke();
+  ctx.lineTo(right, y(0));
+  ctx.lineTo(left, y(0));
+  ctx.closePath();
+  ctx.fillStyle = "#6ddad51f";
+  ctx.fill();
   const result = sim.physiology.result;
   if (result) {
-    ctx.strokeStyle = "#f5c467";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
+    // The native values are infrequent snapshots and transition rows.
+    // Joining them with lines would imply a second continuous G profile.
+    ctx.fillStyle = "#ffca7b";
     result.data["Time(s)"].forEach((t, i) => {
-      const yy = y(result.data.G[i]);
-      if (!i) ctx.moveTo(x(t), yy);
-      else ctx.lineTo(x(t), yy);
+      ctx.beginPath();
+      ctx.arc(x(t), y(result.data.G[i]), 2.5, 0, 2 * Math.PI);
+      ctx.fill();
     });
-    ctx.stroke();
+  }
+  const current = sampleFlight(sim.frames, time);
+  if (current) {
+    ctx.beginPath();
+    ctx.arc(x(time), y(current.gz), 4, 0, 2 * Math.PI);
+    ctx.fillStyle = "#fff";
+    ctx.fill();
   }
   ctx.strokeStyle = "#fff";
   ctx.lineWidth = 1;

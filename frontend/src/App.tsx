@@ -1,9 +1,3 @@
-/**
- * G-Effects Tactical Display — Application Root
- *
- * Routing for the CGEM frontend. Layout chrome (Sidebar / TopBar /
- * ScanlineOverlay) lives in MainLayout.
- */
 
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';

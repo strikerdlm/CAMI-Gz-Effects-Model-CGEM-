@@ -1,70 +1,10 @@
-.flight-app-shell {
-  background: #0c141c;
-  min-height: 100vh;
-  color: #edf2f6;
-  font-family: "IBM Plex Sans", sans-serif;
-}
-.flight-app-navigation {
-  height: 70px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 28px;
-  padding: 0 3.2%;
-  border-bottom: 1px solid #27313b;
-  background: #0a1118;
-}
-.flight-app-navigation a {
-  color: #a4b2be;
-  text-decoration: none;
-  font-size: 13px;
-}
-.flight-app-navigation > div {
-  display: flex;
-  height: 100%;
-  align-items: center;
-  gap: 32px;
-}
-.flight-app-navigation a[aria-current] {
-  color: #fff;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  border-bottom: 2px solid #ef8775;
-}
-.flight-app-navigation .flight-app-brand {
-  font-size: 23px;
-  color: white;
-  font-weight: 600;
-  letter-spacing: -0.7px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.flight-app-brand span {
-  border-left: 1px solid #3a4650;
-  padding-left: 14px;
-  max-width: 95px;
-  font:
-    9px/1.5 "IBM Plex Mono",
-    monospace;
-  letter-spacing: 1.2px;
-  color: #98a8b8;
-}
-.flight-app-credit {
-  font:
-    9px "IBM Plex Mono",
-    monospace;
-  color: #798b99;
-  letter-spacing: 0.8px;
-}
 .flight-lab {
   --fl-line: #2b3844;
   --fl-muted: #a2b0bd;
   --fl-accent: #efa38d;
   max-width: 1800px;
   margin: 0 auto;
-  padding: 32px 3.2% 22px;
+  padding: 22px 3.2%;
   color: #edf2f6;
   font:
     14px/1.5 "IBM Plex Sans",
@@ -99,7 +39,7 @@
   justify-content: space-between;
   gap: 24px;
   align-items: center;
-  margin-bottom: 27px;
+  margin-bottom: 18px;
 }
 .flight-heading p {
   color: var(--fl-muted);
@@ -155,12 +95,12 @@
   outline-offset: 4px;
 }
 .flight-lab .flight-primary {
-  background: #ed9b86;
+  background: #70dfd3;
   color: #18202a;
-  border-color: #ed9b86;
+  border-color: #70dfd3;
 }
 .flight-lab .flight-primary:hover {
-  background: #ffc1ae;
+  background: #adfff5;
 }
 .flight-lab a {
   color: #88d4d2;
@@ -194,14 +134,14 @@
   background: #101c26;
   justify-content: flex-start;
   gap: 12px;
-  padding: 17px 15px;
+  padding: 13px 14px;
 }
 .flight-lessons button:last-child {
   border-right: 0;
 }
 .flight-lessons button.selected {
-  background: #23343c;
-  box-shadow: inset 0 -2px #eaa089;
+  background: #18303b;
+  box-shadow: inset 0 -2px #70dfd3;
 }
 .flight-lessons strong {
   display: block;
@@ -262,7 +202,7 @@
 }
 .flight-visuals {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 23vw, 368px);
   border: 1px solid var(--fl-line);
   border-radius: 7px 7px 0 0;
   overflow: hidden;
@@ -270,7 +210,7 @@
 }
 .flight-world {
   position: relative;
-  min-height: 420px;
+  min-height: clamp(435px, 33vw, 570px);
   overflow: hidden;
 }
 .flight-scene {
@@ -293,18 +233,18 @@
     10px "IBM Plex Mono",
     monospace;
   letter-spacing: 1.1px;
-  color: #213e51;
+  color: #fff;
   padding: 6px 9px;
   border: 1px solid #607d8b66;
-  background: #e8f4f477;
+  background: #102032bd;
   border-radius: 3px;
 }
 .flight-lab .flight-glass-button {
   pointer-events: auto;
   padding: 7px;
   border: 1px solid #7895a273;
-  background: #e2eeed99;
-  color: #263f4c;
+  background: #122539bf;
+  color: #fff;
 }
 .flight-world-bottom {
   position: absolute;
@@ -345,6 +285,19 @@
   margin-top: 5px;
   font-weight: 500;
 }
+.flight-world::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 45%;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(transparent, #09132094 80%);
+}
+.flight-world-bottom,
+.flight-view-toolbar {
+  z-index: 2;
+}
 .flight-view-toolbar {
   position: absolute;
   inset: auto 0 0;
@@ -374,6 +327,9 @@
 .flight-instrument-panel {
   border-left: 1px solid var(--fl-line);
   padding: 10px 12px 9px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
   background: #141e28;
 }
 .flight-section-heading {
@@ -438,7 +394,7 @@
 .flight-lab .flight-play-button {
   border: 0;
   border-radius: 50%;
-  background: #ecd0bd;
+  background: #70dfd3;
   color: #18232b;
   width: 36px;
   height: 36px;
@@ -463,7 +419,7 @@
 .flight-seek {
   flex: 1;
   min-width: 40px;
-  accent-color: #edaa92;
+  accent-color: #70dfd3;
   height: 5px;
   cursor: pointer;
 }
@@ -495,8 +451,8 @@
   display: flex;
   align-items: center;
   gap: 18px;
-  font-size: 10px;
-  color: #a9bac8;
+  font-size: 11px;
+  color: #b8cad9;
   margin-top: 13px;
 }
 .flight-trace-legend span {
@@ -510,7 +466,10 @@
   background: #6ddad5;
 }
 .flight-trace-legend span:nth-child(2) i {
-  background: #f5c467;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffca7b;
 }
 .flight-trace-legend span:last-child {
   margin-left: auto;
@@ -555,7 +514,7 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 17px;
-  margin: 24px 0 23px;
+  margin: 18px 0;
 }
 .flight-physiology-values span {
   color: #aab9c6;
@@ -576,37 +535,9 @@
   margin-left: 6px;
   color: #9dabb9;
 }
-.flight-flags {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  border-top: 1px solid #2a3741;
-  border-bottom: 1px solid #2a3741;
-  padding: 12px 0;
-  gap: 14px;
-}
-.flight-flags span {
-  display: block;
-  font-size: 10px;
-  color: #9babba;
-}
-.flight-flags strong {
-  display: block;
-  font-size: 12px;
-  margin-top: 4px;
-  font-weight: 400;
-}
-.flight-flags [data-state="0"] strong {
-  color: #9cd5cd;
-}
-.flight-flags [data-state="1"] strong {
-  color: #ff978f;
-}
-.flight-flags [data-state="2"] strong {
-  color: #f1ce8b;
-}
 .flight-sample-note {
   color: #9aadba;
-  font-size: 10px;
+  font-size: 12px;
   margin-top: 13px !important;
 }
 .flight-subject-note {
@@ -623,10 +554,6 @@
   margin-top: 12px;
   font-size: 10px;
   color: #a8bdca;
-}
-.flight-predicted-events > span:first-child {
-  flex-basis: 100%;
-  color: #e6c6b3;
 }
 .flight-predicted-events button {
   padding: 3px 6px;
@@ -896,7 +823,7 @@
 }
 @media (min-width: 1600px) {
   .flight-visuals {
-    grid-template-columns: minmax(0, 1fr) 345px;
+    grid-template-columns: minmax(0, 1fr) 380px;
   }
 }
 @media (max-width: 1150px) {
@@ -908,9 +835,6 @@
   }
   .flight-fields {
     grid-template-columns: repeat(3, 1fr);
-  }
-  .flight-app-credit {
-    display: none;
   }
   .flight-lab {
     padding-top: 24px;
@@ -994,27 +918,6 @@
   }
 }
 @media (max-width: 580px) {
-  .flight-app-navigation {
-    height: 59px;
-    padding: 0 16px;
-    gap: 20px;
-  }
-  .flight-app-navigation .flight-app-brand {
-    font-size: 20px;
-  }
-  .flight-app-brand span {
-    display: none;
-  }
-  .flight-app-navigation > div {
-    gap: 14px;
-  }
-  .flight-app-navigation a {
-    font-size: 10px;
-  }
-  .flight-app-navigation > div a:nth-child(2) {
-    max-width: 60px;
-    line-height: 1.2;
-  }
   .flight-lab {
     padding: 23px 14px 20px;
   }
@@ -1202,9 +1105,241 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .flight-lab *,
-  .flight-app-shell * {
+  .flight-lab * {
     transition: none !important;
     animation: none !important;
+  }
+}
+.flight-cue-label,
+.flight-current-phase .flight-loc-label {
+  font:
+    12px "IBM Plex Mono",
+    monospace;
+  background: #0a192def;
+  color: #ffca94;
+  padding: 5px 9px;
+  border-radius: 4px;
+}
+.flight-current-phase .flight-loc-label {
+  display: block;
+  color: #ffb9ae;
+  margin-bottom: 6px;
+}
+.flight-lab .flight-vision-note {
+  font-size: 12px;
+  margin-top: 12px;
+  color: #bfd2e2;
+}
+.flight-lab .flight-play-button:hover {
+  background: #adfff5;
+}
+.flight-exposure-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 6px 0 14px;
+  font-size: 12px;
+  color: #abbfce;
+}
+.flight-exposure-summary strong {
+  color: #f0f7ff;
+  font-weight: 500;
+}
+.flight-exposure-summary button {
+  color: #8ee9df;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 400;
+}
+.response-timeline {
+  border-top: 1px solid var(--fl-line);
+  padding-top: 10px;
+}
+.response-caption,
+.response-channel {
+  display: grid;
+  gap: 10px;
+  align-items: center;
+  font-size: 12px;
+}
+.response-caption {
+  grid-template-columns: 1fr auto;
+  color: #9cb4c5;
+  font-size: 11px;
+}
+.response-channel {
+  grid-template-columns: 60px 65px minmax(0, 1fr) 70px;
+  margin-top: 7px;
+}
+.response-channel strong {
+  font-weight: 500;
+  color: #a2ccc5;
+}
+.response-channel span:last-child {
+  text-align: right;
+  font:
+    11px "IBM Plex Mono",
+    monospace;
+}
+.response-track {
+  position: relative;
+  height: 7px;
+  background: #24313e;
+}
+.response-track i,
+.response-track b {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #527e82;
+}
+.response-track i[data-state="1"] {
+  background: #ff9988;
+}
+.response-track i[data-state="2"] {
+  background: #f1c783;
+}
+.response-track b {
+  width: 2px;
+  top: -3px;
+  bottom: -3px;
+  background: #fff;
+}
+.response-channel[data-state="1"] strong,
+.flight-predicted-events button[data-state="1"] {
+  color: #ffab9b;
+}
+.response-channel[data-state="2"] strong {
+  color: #f1c783;
+}
+.flight-predicted-events button[aria-pressed="true"] {
+  border-color: currentColor;
+}
+.flight-predicted-events button {
+  font-size: 11px;
+}
+.flight-predicted-events {
+  gap: 6px;
+}
+@media (max-width: 1020px) {
+  .flight-view-toolbar {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 3px;
+  }
+  .flight-world-bottom {
+    bottom: 92px;
+  }
+  .flight-view-toolbar button {
+    padding: 5px 7px;
+  }
+  .flight-cue-label {
+    font-size: 10px;
+  }
+}
+@media (max-width: 800px) {
+  .flight-current-phase {
+    display: block;
+  }
+  .flight-current-phase > :not(.flight-loc-label) {
+    display: none;
+  }
+  .flight-world-top {
+    inset: 12px 10px auto;
+  }
+  .flight-view-label {
+    font-size: 9px;
+    padding: 5px;
+  }
+}
+@media (max-width: 580px) {
+  .flight-visuals {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .flight-lesson-number + span small {
+    display: none;
+  }
+  .flight-lessons button {
+    justify-content: center;
+  }
+  .flight-view-toolbar {
+    flex-direction: column;
+    align-items: center;
+  }
+  .flight-view-toolbar button {
+    padding: 6px 10px;
+  }
+  .flight-world-bottom {
+    bottom: 89px;
+  }
+  .flight-cue-label {
+    max-width: 48%;
+    text-align: center;
+  }
+  .flight-instrument-panel {
+    grid-template-columns: minmax(0, 1fr) min(50vw, 190px);
+    gap: 10px;
+    padding: 12px;
+  }
+  .response-channel {
+    gap: 5px;
+    grid-template-columns: 51px 55px minmax(0, 1fr) 63px;
+    font-size: 11px;
+  }
+  .response-channel span:last-child {
+    font-size: 10px;
+  }
+}
+@media (max-width: 580px) {
+  .flight-header-actions {
+    gap: 6px;
+  }
+  .flight-header-actions button {
+    padding: 10px 7px;
+    font-size: 12px;
+    gap: 5px;
+    flex: 1;
+    white-space: nowrap;
+  }
+  .flight-header-actions button:nth-child(2) {
+    flex: 0.7;
+  }
+  .flight-physiology-values span {
+    min-height: 30px;
+  }
+  .flight-current-phase .flight-loc-label {
+    font-size: 10px;
+  }
+  .flight-lesson-number + span {
+    min-width: 0;
+  }
+}
+@media (max-width: 375px) {
+  .flight-header-actions button svg {
+    display: none;
+  }
+  .flight-lessons strong {
+    font-size: 11px;
+  }
+  .flight-physiology-values strong {
+    font-size: 19px;
+  }
+  .flight-physiology-values {
+    gap: 6px;
+  }
+}
+@media (min-width: 1021px) and (max-height: 800px) {
+  .flight-visuals {
+    grid-template-columns: minmax(0, 1fr) 270px;
+  }
+  .flight-world {
+    min-height: 375px;
+  }
+  .flight-heading {
+    margin-bottom: 14px;
+  }
+  .flight-lab {
+    padding-top: 12px;
   }
 }

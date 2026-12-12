@@ -127,9 +127,10 @@ export function InstrumentDisplay({
     let active = true;
     const ctx = canvas.current?.getContext("2d");
     if (ctx) drawPfd(ctx, 600, 760, frame, { baroHpa });
-    void document.fonts.ready.then(() => {
-      if (active && ctx) drawPfd(ctx, 600, 760, frame, { baroHpa });
-    });
+    if (document.fonts.status !== "loaded")
+      void document.fonts.ready.then(() => {
+        if (active && ctx) drawPfd(ctx, 600, 760, frame, { baroHpa });
+      });
     return () => {
       active = false;
     };
@@ -153,6 +154,14 @@ export function FlightTrace({
   time: number;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const current = useRef(time);
+  useEffect(() => {
+    current.current = time;
+    const node = canvas.current!;
+    const ctx = node.getContext("2d");
+    if (ctx)
+      drawTrace(ctx, node.clientWidth, node.clientHeight, simulation, time);
+  }, [time, simulation]);
   useEffect(() => {
     const node = canvas.current!;
     const draw = () => {
@@ -162,19 +171,24 @@ export function FlightTrace({
       const ctx = node.getContext("2d");
       if (ctx) {
         ctx.scale(dpr, dpr);
-        drawTrace(ctx, node.clientWidth, node.clientHeight, simulation, time);
+        drawTrace(
+          ctx,
+          node.clientWidth,
+          node.clientHeight,
+          simulation,
+          current.current,
+        );
       }
     };
-    draw();
     const observer = new ResizeObserver(draw);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [simulation, time]);
+  }, [simulation]);
   return (
     <canvas
       ref={canvas}
       className="flight-trace-canvas"
-      aria-label="Signed Gz exposure over the maneuver, with aircraft structural limits and CGEM input samples"
+      aria-label="Signed Gz exposure over the maneuver, with aircraft structural limits and CGEM output samples"
     />
   );
 }

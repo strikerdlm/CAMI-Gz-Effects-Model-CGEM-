@@ -5,6 +5,7 @@ import { drawPfd } from "./instruments";
 import { drawTrace } from "./trace";
 import { sampleFlight, samplePhysiology, phaseForFrame } from "./timeline";
 import type { ExportFramePlan } from "./timeline";
+import { visualState } from "./vision";
 import { flagLabel, LESSONS } from "./lessonData";
 import type { FlightSimulationResponse, SceneOptions } from "./types";
 
@@ -128,6 +129,21 @@ export async function exportMp4(
         true,
       );
       ctx.drawImage(view, 32, 110, 1340, 630);
+      if (
+        options.scene.showVision &&
+        ["cockpit", "split"].includes(options.scene.view) &&
+        sim.physiology.status === "available"
+      ) {
+        ctx.fillStyle = "#071723df";
+        ctx.fillRect(930, 122, 425, 38);
+        text(
+          ctx,
+          "Illustrative vision cue · " + visualState(phys),
+          945,
+          141,
+          17,
+        );
+      }
       ctx.fillStyle = "#081421cf";
       ctx.fillRect(32, 660, 1340, 80);
       text(
@@ -214,7 +230,7 @@ export async function exportMp4(
       fittedText(ctx, phase?.description ?? "", 32, 778, 1340, 20, "#d8c7b5");
       text(
         ctx,
-        `SIGNED Gz  ·  Flight / CGEM samples  ·  Dashed aircraft limit ±${sim.aircraft.g_limit} G`,
+        `SIGNED Gz  ·  Flight / CGEM output dots  ·  Dashed aircraft limit ±${sim.aircraft.g_limit} G`,
         32,
         815,
         14,

@@ -1,137 +1,44 @@
-# G-Effects Safety Dashboard - TypeScript Frontend
+# CGEM flight lab and dashboard
 
-A modern, publication-quality TypeScript frontend for aerospace physiology visualization and G-LOC risk prediction, based on the FAA Combined G-Effects Model (CGEM).
+The React frontend lets you replay a guided maneuver, inspect the response of the original FAA CAMI G-Effects Model and compare synthetic predictions across the maneuver catalog.
 
-## Features
+## Run locally
 
-The [Extra 300L learning lab](FLIGHT_SIMULATOR.md) adds guided force-integrated maneuvers, imported Extra 300 aircraft and live cockpit views, live TXi-style instruments, original-CGEM physiology, and silent 1080p MP4 export at `/simulator`.
+Use the [Python setup](../README.md) and Node 22.13+ in the 22.x series or Node 24+. Start the API from the repository root in the Python environment with the API and ML dependencies installed.
 
-- **Publication-Quality Visualizations**: Apache ECharts charts optimized for Q1 science journal publication standards
-- **Modern UI**: Glass-morphism dark theme with smooth Framer Motion animations
-- **Scientific Accuracy**: All physiological thresholds and calculations based on validated research
-- **Verifiable References**: All DOI citations linked to peer-reviewed sources
+```sh
+python -m uvicorn cgem_ext.api.main:app --host 127.0.0.1 --port 8000
+```
 
-### Dashboard Pages
+From a second terminal in `frontend/`, run the following commands.
 
-1. **Overview**: Profile selection with G-force visualization and risk indicators
-2. **Prediction**: CGEM model simulation with configurable pilot parameters
-3. **Dashboard**: Scientific visualization suite with 6+ chart types
-4. **Batch Analysis**: Compare physiological predictions across all profiles
-5. **Analysis**: Detailed maneuver explanations with risk factors
+```sh
+npm ci
+npm run dev -- --host 127.0.0.1 --port 5173
+```
 
-### Chart Types
+Open [Flight lab](http://127.0.0.1:5173/simulator), select **Vision demo** and press **Play**. The demo uses the local CGEM executable for event timing. With the executable unavailable, you can still inspect the trajectory and instruments. Configure the API address in Settings or through `VITE_API_URL`.
 
-- G-Force Line Charts with physiological threshold zones
-- Physiological State Heatmaps (consciousness, vision, blackout)
-- Risk Assessment Radar Charts
-- G-Force Distribution Histograms
-- State Duration Bar Charts
-- Cerebral Blood Flow Dynamics
+## Reading the results
 
-## Quick Start
+- **Flight lab** synchronizes the aircraft, instruments, signed Gz trace and native CGEM states. The [flight lab guide](FLIGHT_SIMULATOR.md) covers controls, scientific sources, modeling assumptions and MP4 export.
+- **Dashboard** shows time histories for a catalog profile. Loss and recovery are independent for peripheral vision, central vision and consciousness. “Any loss” counts overlapping time once. Use the JSON export to inspect samples.
+- **Prediction** and **Batch** use a surrogate trained on simulated runs. Read the [emulator card](../docs/models/emulator_card.md) for repeated inputs, validation splits and limits on interpretation. Individual human tolerance requires independent validation.
+- **Analysis** explains the catalog maneuvers. **About** lists the FAA reports and human studies that informed the interface.
 
-```bash
-# Install dependencies
-npm install
+## Development
 
-# Run development server
-npm run dev
-
-# Build for production
-npm run build
-
-# Preview production build
-npm run preview
-
-# Type checking
+```sh
 npm run type-check
+npm run lint
+npm test
+npm run build
+npx playwright install chromium
+npm run test:e2e
 ```
 
-## Project Structure
+The build regenerates `src/data/maneuvers.json` from the Python catalog and sample inputs. Run `npm run regen:maneuvers` to refresh it separately. The Playwright suite serves its own app and uses fixed response fixtures. Set `CGEM_REQUIRE_H264=1` to require the MP4 test on a browser with H.264 encoding.
 
-```
-frontend/
-├── src/
-│   ├── components/
-│   │   ├── charts/        # ECharts visualization components
-│   │   ├── layout/        # MainLayout, Sidebar, TopBar
-│   │   └── ui/            # MetricCard, ProfileSelector
-│   ├── pages/             # Route pages
-│   ├── services/          # Mock data service
-│   ├── types/             # TypeScript type definitions
-│   └── utils/             # Calculations and constants
-├── index.html
-├── package.json
-├── tailwind.config.js
-├── tsconfig.json
-└── vite.config.ts
-```
+The optional overview clip uses the actual flight renderer. With the API and Vite on the ports above, Playwright Chromium installed and FFmpeg on the path, run `node scripts/render-preview.mjs` to regenerate the five-second WebM and poster. The script records 150 fixed simulation times and prints the signed Gz trace hash.
 
-## Technology Stack
-
-- **React 19** with TypeScript
-- **Vite 7** for fast builds and HMR
-- **TailwindCSS 4** for styling
-- **Apache ECharts 5** for visualizations
-- **Framer Motion** for animations
-- **React Router 7** for navigation
-- **Lucide React** for icons
-
-## Scientific References
-
-All visualizations and thresholds are based on validated aerospace physiology research:
-
-- Copeland, K., & Whinnery, J. E. (2023). Cerebral blood flow-based computer modeling of Gz-induced effects (DOT/FAA/AM-23/6). [DOI: 10.21949/1524446](https://doi.org/10.21949/1524446)
-- Copeland, K. (2021). CGEM User's Guide (DOT/FAA/AM-23/5). [DOI: 10.21949/1524438](https://doi.org/10.21949/1524438)
-- Whinnery, T., & Forster, E. M. (2015). Visual Neuroscience, 32, E008. [DOI: 10.1017/S095252381500005X](https://doi.org/10.1017/S095252381500005X)
-- Tripp, L. D., et al. (2009). Human Factors, 51(6), 775-784. [DOI: 10.1177/0018720809359631](https://doi.org/10.1177/0018720809359631)
-
-## Extending the Application
-
-### Adding New Profiles
-
-Edit `src/services/mockData.ts` to add new aerobatic profiles:
-
-```typescript
-const newProfileSamples: Sample[] = [
-  { nz: 1.0, duration_ms: 1000 },
-  { nz: 3.5, duration_ms: 2000 },
-  // ...
-];
-```
-
-### Adding New Chart Types
-
-1. Create a new component in `src/components/charts/`
-2. Use the `BaseChart` component with `ChartOption` type
-3. Export from `src/components/charts/index.ts`
-4. Add to the Dashboard page grid
-
-### Customizing Physiological Thresholds
-
-Edit `src/utils/constants.ts` to modify thresholds:
-
-```typescript
-export const PHYSIOLOGICAL_THRESHOLDS = {
-  greyout_geff: 4.1,
-  blackout_geff: 5.0,
-  gloc_geff: 5.5,
-  // ...
-};
-```
-
-## Export for Publications
-
-Charts can be exported for journal submissions:
-- Use browser developer tools to save SVG
-- Right-click charts for PNG export
-- ECharts toolbox provides built-in export options
-
-Recommended export settings for Q1 journals:
-- Resolution: 300 DPI minimum
-- Format: SVG (vector) or PNG (raster)
-- Fonts: Embed or convert to paths
-
-## License
-
-MIT License - See repository root for details.
+See the [aircraft asset provenance](public/models/README.md).

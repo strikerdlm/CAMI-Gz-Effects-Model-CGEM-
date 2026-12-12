@@ -12,9 +12,19 @@ Developed by **Dr. Diego Malpica** (Direction of Aerospace Medicine, Colombian A
 
 ---
 
-## Validation Benchmarks
+## Explore the flight lab
+
+Open **Flight lab → Vision demo** for a half-speed steep turn with an external view and a cockpit view on the same clock. Select any modeled loss or return of function to inspect its exact native sample. The visual shading is an illustration. The aircraft follows a guided point-mass simulation with estimated coefficients. See the [flight lab guide](frontend/FLIGHT_SIMULATOR.md) for controls, evidence and limits.
+
+[![Extra 300L in the CGEM flight lab](frontend/public/steep-turn.webp)](frontend/public/steep-turn.webm)
+
+## Synthetic emulator benchmarks
 
 The metrics below were produced from `cgem_synthetic_v1` (3,240 rows × 60 columns; 72 aerobatic, military, and extreme-post-stall maneuvers; master seed 42). Reproduction checks are implemented in `tests/`.
+
+**Interpretation.** The original row split includes all 72 maneuvers in each partition. In the custom arm, 250 of 283 test rows share effective inputs with training. The external-profile code reads the historical G-tolerance multiplier but leaves the native output unchanged. The [overlap audit](docs/models/emulator_card.md#repeated-custom-inputs) and the [held-out maneuver analysis](docs/models/interval_calibration_audit.md) quantify this limitation. These results describe emulation of synthetic CGEM outputs. Individual human prediction and operational use require separate validation.
+
+**Data correction.** New runs use the FAA ordering of peripheral and central vision flows. For the frozen v1 Parquet, see the [eight affected columns and replay check](docs/data/datasheet.md#interpreting-retinal-flow-and-time). All five targets matched across the 3,240-row replay.
 
 ### Surrogate emulator
 
@@ -45,15 +55,17 @@ The RandomForest baseline shows negative R² on censored targets because its `pr
 
 ### Mondrian split-conformal coverage
 
-Empirical coverage of 95 % prediction intervals on the held-out test split, calibrated on the validation split.
+The seed-42 [calibration refit](docs/models/interval_calibration_audit.md) with XGBoost 3.4.1 counts covered rows over evaluated rows at nominal 95% coverage. Timing intervals use only runs with the corresponding event.
 
-| Target | Empirical coverage | Observation |
-|---|---|---|
-| `hlap_min` | 0.928 | Below nominal |
-| `c_bank_min` | 0.949 | Near nominal |
-| `time_to_greyout_s` (event = 1) | 1.000 | Over-coverage |
-| `time_to_blackout_s` (event = 1) | 1.000 | Over-coverage |
-| `time_to_gloc_s` (event = 1) | 0.861 | Under-coverage on long-tail cases |
+| Target | Row split | Held-out maneuvers |
+|---|---:|---:|
+| Minimum heart-level MAP | 470/487 | 454/495 |
+| Minimum consciousness reserve | 467/487 | 463/495 |
+| Greyout onset | 84/84 | 80/80 |
+| Blackout onset | 58/58 | Insufficient calibration events |
+| G-LOC onset | 31/36 | Insufficient calibration events |
+
+Mean greyout interval width grew from 4.50 s to 17.05 s on held-out maneuvers. Grouped blackout and G-LOC calibration had 21 and 6 events respectively, below the 30-event fitting minimum. The [model card](docs/models/emulator_card.md) retains the historical estimates.
 
 ### OOD detector calibration and discrimination
 
@@ -237,6 +249,7 @@ The API exposes the surrogate, OOD detector, conformal CIs, sensitivity rankings
 | `/sensitivity/{target}`   | GET  | Precomputed Sobol indices for one target |
 | `/predict`                | POST | One-row prediction (surrogate + conformal prediction interval + OOD flag) |
 | `/sweep`                  | POST | Batched predictions (1..10,000 rows) |
+| `/simulate-flight`        | POST | Guided Extra 300L flight frames and original CGEM response to signed axial load |
 | `/run-cgem`               | POST | Authoritative Fortran subprocess; returns the v2.2.0 pulse-sim `CGEMRun` JSON shape verbatim |
 
 A frozen OpenAPI spec is committed at [`docs/api/openapi.json`](docs/api/openapi.json) for frontend codegen.
@@ -415,7 +428,7 @@ python scripts/run_sensitivity.py
 # sobol_second_order.csv, morris.csv, manifest.json
 ```
 
-Key finding: **dehydration_level fully controls `hlap_min`** (S1 = ST = 1.0), independently of G-load. All time-to-event outputs are primarily driven by **g_peak_abs**, with a meaningful interaction with `profile_duration_s` (ST > S1). Countermeasures (AGSM, G-suit, pressure breathing) contribute ~5–10 % to total-order effects on the time-to-event targets. Full tables are in `data/results/sensitivity/`.
+In this surrogate sensitivity experiment the dehydration input accounts for nearly all variation in minimum heart-level MAP (S1 and ST round to 1.0). This reflects the programmed assumptions and sampled input ranges. All time-to-event outputs are primarily driven by **g_peak_abs**, with a meaningful interaction with `profile_duration_s` (ST > S1). Countermeasures (AGSM, G-suit, pressure breathing) contribute ~5–10 % to total-order effects on the time-to-event targets. Full tables are in `data/results/sensitivity/`.
 
 ---
 
@@ -439,6 +452,7 @@ Key finding: **dehydration_level fully controls `hlap_min`** (S1 = ST = 1.0), in
 | Romano et al. (2019). *Conformalized quantile regression* | [arXiv:1905.03222](https://arxiv.org/abs/1905.03222) |
 | Whinnery & Forster (2015). *Neurologic state transitions*. Visual Neuroscience, 32, E008 | [10.1017/S095252381500005X](https://doi.org/10.1017/S095252381500005X) |
 | Whinnery, Forster & Rogers (2014). *+Gz recovery of consciousness curve*. Extreme Physiology & Medicine, 3, 9 | [10.1186/2046-7648-3-9](https://doi.org/10.1186/2046-7648-3-9) |
+| Eiken et al. (2017). *Intraocular pressure and cerebral oxygenation during prolonged headward acceleration*. European Journal of Applied Physiology, 117, 61–72 | [10.1007/s00421-016-3499-3](https://doi.org/10.1007/s00421-016-3499-3) |
 | Eiken & Grönkvist (2013). *Supra-tolerance +Gz exposures*. Aviat Space Environ Med, 84(3), 196–205 | [10.3357/asem.3436.2013](https://doi.org/10.3357/asem.3436.2013) |
 | Tripp et al. (2009). *Cerebral oxygen saturation and G-LOC*. Human Factors, 51(6), 775–784 | [10.1177/0018720809359631](https://doi.org/10.1177/0018720809359631) |
 | Newman & Callister (2009). *Gz environment in F/A-18 ACM*. Aviat Space Environ Med | [10.3357/asem.2361.2009](https://doi.org/10.3357/asem.2361.2009) |

@@ -17,7 +17,7 @@ test("play, seek, cameras and setup use one lesson state", async ({ page }) => {
   await page.goto("/simulator");
   await expect(
     page.getByRole("heading", {
-      name: "The aircraft. The load. The response.",
+      name: "Extra 300L flight lab",
     }),
   ).toBeVisible();
   await expect(page.locator(".flight-scene")).toBeVisible();
@@ -392,4 +392,123 @@ test("MP4 and optional receipt share an exact decimal frame plan and preserve ca
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.locator(".flight-time strong")).toHaveText("0.00");
   await expect(page.locator(".flight-scene-error")).toHaveCount(0);
+});
+
+test("cockpit vision follows exact independent native transitions when seeking", async ({
+  page,
+}) => {
+  // Synthetic counter sequence with a G-LOC before blackout and recurrent visual loss.
+  const lesson = structuredClone(turn);
+  const result = lesson.physiology.result;
+  Object.assign(result.data, {
+    "Time(s)": [0.999, 1.137, 1.231, 1.504, 1.784, 1.916, 2.223],
+    Greyout: [0, 0, 1, 1, 1, 2, 1],
+    Blackout: [0, 0, 0, 1, 2, 2, 2],
+    Conscious: [0, 1, 1, 1, 2, 2, 2],
+  });
+  await page.route("**/simulate-flight", (route) =>
+    route.fulfill({ json: lesson }),
+  );
+  await page.goto("/simulator");
+  const canvas = page.locator("canvas.flight-scene");
+  await expect(canvas).toHaveAttribute("aria-busy", "false");
+  await page.getByRole("button", { name: "Cockpit", exact: true }).click();
+  const cue = page.getByRole("button", { name: "Vision cue", exact: true });
+  await expect(cue).toHaveAttribute("aria-pressed", "false");
+  await cue.click();
+  await page.getByRole("button", { name: /G-LOC · loss/ }).click();
+  await expect(page.locator(".flight-cue-label")).toContainText(
+    "Baseline vision",
+  );
+  await expect(page.locator(".flight-loc-label")).toContainText("G-LOC");
+  await page.getByRole("button", { name: /Blackout · loss/ }).click();
+  await expect(page.getByRole("slider", { name: "Lesson time" })).toHaveValue(
+    "1.504",
+  );
+  await expect(page.locator(".flight-cue-label")).toContainText("Blackout");
+  // Read the center of the actual WebGL output, not the text overlay.
+  const center = () =>
+    canvas.evaluate((el) => {
+      const c = el as HTMLCanvasElement;
+      const gl = c.getContext("webgl2")!;
+      const pixel = new Uint8Array(4);
+      gl.readPixels(
+        c.width >> 1,
+        c.height >> 1,
+        1,
+        1,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        pixel,
+      );
+      return pixel[0] + pixel[1] + pixel[2];
+    });
+  await expect.poll(center).toBe(0);
+  await page.getByRole("button", { name: /Greyout · recovered/ }).click();
+  await expect.poll(center).toBeGreaterThan(0);
+  await expect(page.locator(".flight-cue-label")).toContainText(
+    "Vision recovered",
+  );
+  await page.getByRole("button", { name: /Greyout · loss · 2.223/ }).click();
+  await expect(page.locator(".flight-cue-label")).toContainText(
+    "Peripheral loss",
+  );
+  await page.getByRole("button", { name: /Greyout · loss · 1.231/ }).click();
+  await expect(page.getByRole("slider", { name: "Lesson time" })).toHaveValue(
+    "1.231",
+  );
+  await page.getByRole("button", { name: "Chase", exact: true }).click();
+  await expect(page.locator(".flight-cue-label")).toHaveCount(0);
+  await expect(page.locator(".flight-scene-error")).toHaveCount(0);
+});
+
+test("overview preview plays locally and the vision demo uses returned event times", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/simulate-flight", (route) => {
+    const body = route.request().postDataJSON();
+    const lesson = structuredClone(turn);
+    if (body.pilot.who_profile === 3) {
+      Object.assign(lesson.physiology.result, { time_to_greyout_s: 4.137 });
+      const d = lesson.physiology.result.data;
+      d["Time(s)"][4] = 4.137;
+      d.Greyout.fill(1, 4);
+    }
+    return route.fulfill({ json: lesson });
+  });
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "G-effects in flight" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Preview steep turn" }).click();
+  await expect
+    .poll(() => page.locator("video").evaluate((el) => el.currentTime))
+    .toBeGreaterThan(0);
+  await expect(
+    page.getByRole("link", { name: "View response" }),
+  ).toHaveAttribute("href", "/dashboard?id=high_g_turn");
+  await page.getByRole("button", { name: "Toggle navigation" }).click();
+  await page.getByRole("link", { name: "Flight lab", exact: true }).click();
+  await expect(page.locator(".flight-seek")).toBeVisible();
+  const request = page.waitForRequest("**/simulate-flight");
+  await page.getByRole("button", { name: "Vision demo" }).click();
+  expect((await request).postDataJSON()).toMatchObject({
+    scenario: "coordinated_turn",
+    intensity_g: 4,
+    pilot: { who_profile: 3, agsm_effectiveness: 0 },
+  });
+  await expect(page.locator(".flight-seek")).toHaveValue("3.137");
+  await expect(
+    page.getByRole("button", { name: "Split", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByRole("button", { name: "Vision cue", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Playback speed")).toHaveValue("0.5");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
 });
