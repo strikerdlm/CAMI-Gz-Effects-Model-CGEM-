@@ -32,7 +32,7 @@ export const frame = (t_s = 0): FlightFrame => ({
     throttle: 0.5,
     rpm: 2700,
   },
-  forces_n: { lift: 8040, drag: 300, thrust: 300, weight: 8040 },
+  forces_n: { side: 0, lift: 8040, drag: 300, thrust: 300, weight: 8040 },
 });
 
 describe("one scientific playback timeline", () => {

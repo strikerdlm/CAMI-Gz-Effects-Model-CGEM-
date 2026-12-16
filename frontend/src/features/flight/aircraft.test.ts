@@ -69,7 +69,7 @@ const frame: FlightFrame = {
     throttle: 0.5,
     rpm: 2400,
   },
-  forces_n: { lift: 8000, drag: 400, thrust: 400, weight: 8000 },
+  forces_n: { side: 0, lift: 8000, drag: 400, thrust: 400, weight: 8000 },
 };
 describe("imported aircraft and rendering basis", () => {
   it("pins the self-contained revision with two propeller blades and embedded images", () => {

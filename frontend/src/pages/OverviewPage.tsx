@@ -32,7 +32,7 @@ function FlightPreview() {
         <span className="overview-label">CAMI G-Effects Model</span>
         <h1>G-effects in flight</h1>
         <p>
-          Follow the Extra 300L through six maneuvers. See how the load changes
+          Follow the Extra 300L through seven maneuvers. See how the load changes
           and when the model predicts vision loss or G-LOC.
         </p>
         <Link to="/simulator" className="overview-launch">
@@ -92,6 +92,9 @@ export function OverviewPage() {
           <div className="overview-links">
             <Link to={`/simulator?id=${id}`}>
               <Play size={15} /> Replay trace
+            </Link>
+            <Link to={`/replay?id=${id}`}>
+              <Activity size={16} /> Compare models
             </Link>
             <Link to={`/dashboard?id=${id}`}>
               <Activity size={16} /> View response

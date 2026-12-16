@@ -1,3 +1,4 @@
+import { flightResearch } from "./labDynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownToLine,
@@ -14,7 +15,8 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import type { FlightReplay } from "../../pages/cgem/CgemPage";
 import { cgemHttp } from "../../services/cgemApi";
 import {
   AircraftViewport,
@@ -55,7 +57,12 @@ function errorMessage(error: unknown): string {
 }
 
 export default function FlightLab() {
-  const [config, setConfig] = useState(initialConfiguration);
+  const [params] = useSearchParams();
+  const [config, setConfig] = useState(() => {
+    const lesson = LESSONS.find(item => item.id === params.get("lesson"));
+    const defaults = initialConfiguration();
+    return lesson ? { ...defaults, scenario: lesson.id } : defaults;
+  });
   const [simulation, setSimulation] = useState<FlightSimulationResponse | null>(
     null,
   );
@@ -71,7 +78,7 @@ export default function FlightLab() {
   const [exportOpen, setExportOpen] = useState(false);
   const [baroDraft, setBaroDraft] = useState("1013.25");
   const [options, setOptions] = useState<SceneOptions>({
-    view: "chase",
+    view: "cockpit",
     showForces: false,
     showTrail: true,
     baroHpa: 1013.25,
@@ -85,7 +92,25 @@ export default function FlightLab() {
     "coordinated_turn",
     "aileron_roll",
     "split_s",
+    "push_over",
   ].includes(config.scenario);
+  const comparison = useMemo(
+    () => simulation && submitted ? flightResearch(simulation, submitted.pilot.who_profile,
+      submitted.pilot.agsm_effectiveness) : null,
+    [simulation, submitted],
+  );
+  const research = comparison?.(time);
+  const flight = useMemo<FlightReplay | null>(() => {
+    if (!simulation || !submitted || submitted.pilot.who_profile === null) return null;
+    return {
+      scenario: submitted.scenario,
+      version: simulation.provenance.model_version,
+      sha256: simulation.provenance.trace_sha256,
+      trace: simulation.frames.map(f => f.t_s + "," + f.gz).join("\n"),
+      subject: submitted.pilot.who_profile,
+      effort: submitted.pilot.agsm_effectiveness,
+    };
+  }, [simulation, submitted]);
   const frame = useMemo(
     () => (simulation ? sampleFlight(simulation.frames, time) : null),
     [simulation, time],
@@ -359,7 +384,9 @@ export default function FlightLab() {
               />
             </label>
             <label>
-              Pull target · G
+              {config.scenario === "push_over"
+                ? "Recovery target · G"
+                : "Pull target · G"}
               <input
                 type="number"
                 min={2}
@@ -438,7 +465,9 @@ export default function FlightLab() {
           <Plane size={14} /> EXTRA 300L <span className="flight-muted">/</span>{" "}
           {config.loading === "solo" ? "820 kg · SOLO" : "870 kg · DUAL"}
         </span>
-        <span className="flight-model-label">Educational simulation</span>
+        <span className="flight-model-label">
+          {simulation && !simulation.frames[0]?.body_rates_rad_s ? "Legacy flight" : "6-DOF"} · Educational simulation
+        </span>
         <span>
           {loading
             ? "Computing flight + CGEM…"
@@ -464,7 +493,7 @@ export default function FlightLab() {
               : error ||
                 "Your updated conditions will recompute the aircraft motion and G exposure."}
           </p>
-          {!loading && (
+          {!loading && !settings && (
             <button
               className="flight-primary"
               onClick={() => void generate(config)}
@@ -472,6 +501,9 @@ export default function FlightLab() {
               Generate lesson
             </button>
           )}
+          {error && !loading && <Link className="underline" to={"/replay?lesson=" + config.scenario}>
+            Replay the default solo instruments in this browser
+          </Link>}
         </div>
       ) : (
         <>
@@ -479,49 +511,60 @@ export default function FlightLab() {
             className="flight-visuals"
             aria-label="Synchronized aircraft and instruments"
           >
-            <div className="flight-world">
-              <AircraftViewport
-                simulation={simulation}
-                time={time}
-                options={options}
-              />
-              <div className="flight-world-top">
-                <span className="flight-view-label">
-                  {options.view === "cockpit"
-                    ? "COCKPIT"
-                    : options.view === "split"
-                      ? "EXTERIOR + COCKPIT"
-                      : "EXTERNAL AIRCRAFT"}
-                </span>
-                {showCue && (
-                  <span className="flight-cue-label">
-                    Vision cue · {visualState(physiology)}
+            <div
+              className={
+                cockpit ? "flight-world flight-analog" : "flight-world"
+              }
+            >
+              <div className="flight-frame">
+                <AircraftViewport
+                  simulation={simulation}
+                  time={time}
+                  options={options}
+                />
+                <div className="flight-world-top">
+                  <span className="flight-view-label">
+                    {options.view === "cockpit"
+                      ? "COCKPIT"
+                      : options.view === "split"
+                        ? "EXTERIOR + COCKPIT"
+                        : "EXTERNAL AIRCRAFT"}
                   </span>
-                )}
-                <button
-                  className="flight-glass-button"
-                  aria-label="Toggle fullscreen"
-                  onClick={fullscreen}
-                >
-                  <Expand size={17} />
-                </button>
-              </div>
-              <div className="flight-world-bottom">
-                <div className="flight-load">
-                  <span>NORMAL LOAD / Gz</span>
-                  <strong>
-                    {frame && frame.gz >= 0 ? "+" : ""}
-                    {frame?.gz.toFixed(2)}
-                    <small>G</small>
-                  </strong>
-                </div>
-                <div className="flight-current-phase">
-                  {physiology?.conscious === 1 && (
-                    <span className="flight-loc-label">CGEM · G-LOC</span>
+                  {showCue && (
+                    <span className="flight-cue-label">
+                      Vision cue · {visualState(physiology)}
+                    </span>
                   )}
-                  <span>MANEUVER PHASE</span>
-                  <strong>{frame?.phase}</strong>
+                  <button
+                    className="flight-glass-button"
+                    aria-label="Toggle fullscreen"
+                    onClick={fullscreen}
+                  >
+                    <Expand size={17} />
+                  </button>
                 </div>
+                <div className="flight-world-bottom">
+                  <div className="flight-load">
+                    <span>NORMAL LOAD / Gz</span>
+                    <strong>
+                      {frame && frame.gz >= 0 ? "+" : ""}
+                      {frame?.gz.toFixed(2)}
+                      <small>G</small>
+                    </strong>
+                  </div>
+                  <div className="flight-current-phase">
+                    {physiology?.conscious === 1 && (
+                      <span className="flight-loc-label">CGEM · G-LOC</span>
+                    )}
+                    <span>MANEUVER PHASE</span>
+                    <strong>{frame?.phase}</strong>
+                  </div>
+                </div>
+              </div>
+              <div style={{ padding: "6px 12px", color: "#91efe5", fontSize: 13 }}>
+                CGEM-Dynamic · research only · {research
+                  ? `MAP ${research.hlap_mmHg.toFixed(1)} mmHg · CPP ${research.cpp_mmHg.toFixed(1)} mmHg · HR ${research.hemodynamics?.heart_rate_bpm?.toFixed(0)} bpm`
+                  : "No dynamic sample"} · Vision cues use FAA CGEM
               </div>
               <div className="flight-view-toolbar">
                 <div role="group" aria-label="Camera view">
@@ -543,6 +586,23 @@ export default function FlightLab() {
                     ),
                   )}
                 </div>
+                {cockpit && (
+                  <select
+                    className="flight-panel-zoom"
+                    aria-label="Cockpit framing"
+                    value={options.panelView ?? "pilot"}
+                    onChange={(e) =>
+                      setOptions({
+                        ...options,
+                        panelView: e.target.value as SceneOptions["panelView"],
+                      })
+                    }
+                  >
+                    <option value="pilot">Pilot view</option>
+                    <option value="six">Six-pack</option>
+                    <option value="all">Full panel</option>
+                  </select>
+                )}
                 <div className="flight-overlays">
                   {cockpit && (
                     <button
@@ -676,9 +736,61 @@ export default function FlightLab() {
             </select>
           </section>
 
+          {frame?.body_rates_rad_s && (
+            <details className="flight-dynamics">
+              <summary>
+                <strong>6-DOF</strong>
+                <span>α {frame.alpha_deg.toFixed(1)}°</span>
+                <span>β {frame.beta_deg?.toFixed(1)}°</span>
+                {frame.body_rates_rad_s.map((rate, i) => (
+                  <span key={i}>
+                    {["Roll", "Pitch", "Yaw"][i]}{" "}
+                    {((rate * 180) / Math.PI).toFixed(1)}°/s
+                  </span>
+                ))}
+              </summary>
+              <div>
+                <p>
+                  Body moments · roll / pitch / yaw{" "}
+                  <b>
+                    {frame.moments_nm?.map((n) => n.toFixed(0)).join(" / ")} N·m
+                  </b>
+                </p>
+                <p>
+                  Surfaces · aileron / elevator / rudder{" "}
+                  <b>
+                    {[
+                      frame.controls.aileron_deg,
+                      frame.controls.elevator_deg,
+                      frame.controls.rudder_deg,
+                    ]
+                      .map((n) => n.toFixed(1) + "°")
+                      .join(" / ")}
+                  </b>
+                </p>
+                <p>
+                  Specific force · forward / right / down{" "}
+                  <b>
+                    {frame.specific_force_body_mps2
+                      ?.map((n) => n.toFixed(2))
+                      .join(" / ")}{" "}
+                    m/s²
+                  </b>
+                </p>
+                <p>
+                  α is angle of attack. β is sideslip. The rates are about the
+                  aircraft axes. Inertia and aerodynamic coefficients are
+                  estimated.
+                </p>
+              </div>
+            </details>
+          )}
           {cockpit && (
             <p id="vision-note" className="flight-vision-note">
-              The optional mask illustrates peripheral loss and blackout at CGEM
+              N251EC · Analog panel. QNH drives both altimeters. The VSI lags by
+              design. RPM and stick are simulated control proxies. Engine, fuel
+              and navigation channels without data remain unindicated. The
+              optional mask illustrates peripheral loss and blackout at CGEM
               event times. Its shading is schematic. The instruments alongside
               the scene remain visible for teaching.
             </p>
@@ -873,7 +985,11 @@ export default function FlightLab() {
                 ))}
               </ul>
               <p>
-                TXi-style instruments follow the supplied photographs and the{" "}
+                The center panel follows the photographed N251EC installation.
+                Heading uses the simulation north reference, without magnetic
+                deviation or gyro drift. The slip ball hides at or below +0.1
+                Gz. The right-hand TXi-style instruments follow the supplied
+                photographs and the{" "}
                 <a
                   href="https://static.garmin.com/pumac/190-01717-10_r.pdf"
                   target="_blank"
@@ -942,6 +1058,10 @@ export default function FlightLab() {
         <span>
           Guided aircraft simulation · axial G physiology · no pilot rendered
         </span>
+        <Link to={flight ? "/replay" : "/replay?lesson=" + config.scenario}
+          state={flight ? { flight } : null}>
+          {flight ? "Compare this flight in Replay" : "Open browser replay"}
+        </Link>
         <Link to="/simulator?mode=trace">
           <ArrowLeft size={14} /> Open the full G-trace lesson library
         </Link>

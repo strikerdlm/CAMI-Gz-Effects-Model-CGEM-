@@ -11,6 +11,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   Activity,
@@ -137,6 +138,9 @@ export const BatchPage: React.FC = () => {
             <h2 className="text-2xl font-bold text-white mb-2">
               Batch Physiological Analysis
             </h2>
+              <Link className="inline-block mb-3 text-teal-300 underline" to="/replay?view=batch">
+                Compare FAA and CGEM-Dynamic across six standard subjects
+              </Link>
             <p className="text-surface-400 max-w-2xl">
               Sweep all {profileIds.length} registered maneuvers through the
               FastAPI surrogate (POST <code>/sweep</code>) at the default

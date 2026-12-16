@@ -107,6 +107,22 @@ export function sampleFlight(
     pitch_deg: pitch,
     roll_deg: roll,
     alpha_deg: mix(a.alpha_deg, b.alpha_deg, u),
+    beta_deg:
+      a.beta_deg == null || b.beta_deg == null
+        ? undefined
+        : mix(a.beta_deg, b.beta_deg, u),
+    body_rates_rad_s:
+      a.body_rates_rad_s && b.body_rates_rad_s
+        ? vec(a.body_rates_rad_s, b.body_rates_rad_s)
+        : undefined,
+    moments_nm:
+      a.moments_nm && b.moments_nm
+        ? vec(a.moments_nm, b.moments_nm)
+        : undefined,
+    specific_force_body_mps2:
+      a.specific_force_body_mps2 && b.specific_force_body_mps2
+        ? vec(a.specific_force_body_mps2, b.specific_force_body_mps2)
+        : undefined,
     gz: mix(a.gz, b.gz, u),
   };
 }

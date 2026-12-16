@@ -17,7 +17,7 @@ def create_lab(directory: Path | None = None) -> FastAPI:
 
     @app.get("/lab/info", include_in_schema=False)
     def lab_info() -> dict[str, str]:
-        return {"interface": "cgem-lab-v1", "api": app.version}
+        return {"interface": "cgem-lab-v1", "api": app.version, "cockpit": "n251ec-6dof-v1"}
 
     app.mount("/lab", StaticFiles(directory=assets, html=True), name="lab")
     return app

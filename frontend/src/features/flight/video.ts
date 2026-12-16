@@ -1,3 +1,4 @@
+import { flightResearch } from "./labDynamic";
 import { Quality, canEncodeVideo } from "mediabunny";
 import { VideoEncoderClient, abortable } from "./videoEncoder";
 import { FlightScene } from "./scene";
@@ -97,6 +98,7 @@ export async function exportMp4(
       }),
       options.signal,
     );
+    const comparison = flightResearch(sim, options.subject, options.agsm);
     scene.setSimulation(sim);
     scene.resize(1340, 630, 1);
     await encoder.start(WIDTH, HEIGHT);
@@ -238,6 +240,11 @@ export async function exportMp4(
         true,
       );
       ctx.drawImage(trace, 32, 837);
+      const sample = comparison?.(time);
+      if (sample) {
+        text(ctx, `CGEM-Dynamic v1 · research MAP ${sample.hlap_mmHg.toFixed(1)} mmHg · CPP ${sample.cpp_mmHg.toFixed(1)} mmHg`,
+          1380, 1033, 15, "#91efe5");
+      }
       text(
         ctx,
         "POH-checked educational dynamics · estimated coefficients · axial physiology · not flight-test calibrated",

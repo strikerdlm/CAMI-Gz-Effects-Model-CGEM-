@@ -108,7 +108,7 @@
     display: none;
   }
 }
-@media (max-width: 910px) {
+@media (max-width: 990px) {
   .lab-header {
     gap: 16px;
     height: 56px;

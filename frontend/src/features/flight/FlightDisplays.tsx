@@ -97,7 +97,11 @@ export function AircraftViewport({
     <>
       <canvas
         ref={canvas}
-        aria-label="Three-dimensional Extra 300 aircraft simulation"
+        aria-label={
+          options.view === "cockpit" || options.view === "split"
+            ? "Extra 300L N251EC analog cockpit. Flight and pressure data follow the adjacent primary display."
+            : "Three-dimensional Extra 300 aircraft simulation"
+        }
         aria-busy={loading}
         className="flight-scene"
       />

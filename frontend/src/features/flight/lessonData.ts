@@ -61,6 +61,14 @@ export const LESSONS: {
     lesson:
       "Two looping arcs and rolling descending lines create repeated G exposures. CGEM carries its physiological state across the entire sequence, including recovery intervals.",
   },
+  {
+    id: "push_over",
+    name: "Push-over",
+    subtitle: "Negative G",
+    entry: 130,
+    lesson:
+      "A brief push commands negative load, capped at −3 G, before a positive-load recovery. Compare body load with bank in the aileron roll. Negative G alone cannot establish that redout occurred.",
+  },
 ];
 export const initialConfiguration = (): FlightSimulationRequest => ({
   scenario: "coordinated_turn",
