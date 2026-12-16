@@ -48,7 +48,7 @@ The [original distribution](https://github.com/strikerdlm/CAMI-Gz-Effects-Model-
 | 65 synthetic profiles | Target G and duration in ms. Each change consumes an additional 1 ms before the stated hold. This convention can generate very large artificial rates. |
 | Timestamped trace | Seconds and signed Gz. Strictly increasing integer-ms timestamps starting at zero. Linear interpolation. Existing adapter limits are 120 s and ±15 G. |
 
-The shared ramp representation drives native input, Python simulation, the dashboard and exposure features. The dashboard and descriptors use requested Gz. Reference physiology integrates float32 numbers and can accumulate small offsets. The nominal catalog metadata and archived illustrations describe the original designs. Quantitative analyses should use the reconstructed waveform. The synthetic steps and the single Gz axis limit extrapolation to measured flight.
+The shared ramp representation drives native input, Python simulation, the dashboard and exposure features. The dashboard and descriptors use requested Gz. The two exposure integrals sum integer units of 10⁻⁸ G × 1 ms before conversion to G seconds, avoiding floating-point reduction differences across NumPy versions. Reference physiology integrates float32 numbers and can accumulate small offsets. The nominal catalog metadata and archived illustrations describe the original designs. Quantitative analyses should use the reconstructed waveform. The synthetic steps and the single Gz axis limit extrapolation to measured flight.
 
 ## Reference calculation and observed agreement
 
