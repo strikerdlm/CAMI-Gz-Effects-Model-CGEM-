@@ -11,7 +11,8 @@
   "license": "MIT",
   "scripts": {
     "dev": "vite",
-    "prebuild": "cd .. && python3 scripts/export_maneuvers_json.py",
+    "audit:cgem": "esbuild scripts/cgem/audit.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/cgem-audit.mjs && node node_modules/.cache/cgem-audit.mjs",
+    "prebuild": "npm run regen:maneuvers",
     "build:embedded": "tsc -b && vite build --mode embedded --base ./ --outDir dist-embedded",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
@@ -19,7 +20,7 @@
     "test:run": "vitest run",
     "preview": "vite preview",
     "type-check": "tsc -b --pretty false",
-    "regen:maneuvers": "cd .. && python3 scripts/export_maneuvers_json.py",
+    "regen:maneuvers": "node scripts/regen-maneuvers.mjs",
     "test:e2e": "playwright test",
     "lint:flight": "eslint src/features/flight src/pages/SimulatorPage.tsx src/components/layout/MainLayout.tsx src/components/hud/GTracePlayer.tsx e2e playwright.config.ts vitest.config.ts"
   },
@@ -51,6 +52,7 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.1",
     "autoprefixer": "^10.4.24",
+    "esbuild": "^0.27.2",
     "eslint": "^9.39.1",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",
