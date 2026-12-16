@@ -1,38 +1,17 @@
 """Generated flight traces share native output decoding with catalog profiles."""
 
 import hashlib
-import math
 import subprocess
 import tempfile
 import threading
-from itertools import pairwise
 from pathlib import Path
 
 from cgem_ext.api.schemas import CGEMRunData, CGEMRunResponse, PilotConfigRequest
+from cgem_ext.exposure import trace_to_ramps as trace_to_ramps
 
 from .schemas import Physiology
 
 _PROCESS_SLOTS = threading.BoundedSemaphore(2)
-
-
-def trace_to_ramps(times_s: list[float], gz: list[float]) -> list[tuple[float, int]]:
-    if len(times_s) != len(gz) or len(times_s) < 2:
-        raise ValueError("A trace needs matching time and G arrays with at least two samples.")
-    if not all(math.isfinite(v) for v in [*times_s, *gz]):
-        raise ValueError("Trace values must be finite.")
-    if times_s[0] != 0 or abs(gz[0] - 1.0) > 1e-8:
-        raise ValueError("CGEM generated traces must start at t=0 with Gnorm=1 G.")
-    if times_s[-1] > 120 or max(abs(g) for g in gz) > 15:
-        raise ValueError("Generated trace exceeds the 120 s / ±15 G adapter resource envelope.")
-    ms = [round(t * 1000) for t in times_s]
-    if any(abs(t * 1000 - m) > 1e-7 for t, m in zip(times_s, ms, strict=True)):
-        raise ValueError("CGEM trace times must be exact integer milliseconds.")
-    if any(b <= a for a, b in pairwise(ms)):
-        raise ValueError("Trace times must be strictly increasing.")
-    return [
-        ((gz[i + 1] - gz[i]) * 1000 / (ms[i + 1] - ms[i]), ms[i + 1] - ms[i])
-        for i in range(len(ms) - 1)
-    ]
 
 
 def parse_output(path: Path, scenario: str, pilot_label: str, duration_s: float) -> CGEMRunResponse:

@@ -12,7 +12,7 @@ export default function TraceLesson() {
   const [params, setParams] = useSearchParams();
   const maneuver =
     MANEUVERS.find((m) => m.id === params.get("id")) ?? MANEUVERS[0];
-  const [now, setNow] = useState({ t: 0, g: maneuver.samples[0]?.nz ?? 1 });
+  const [now, setNow] = useState({ t: 0, g: maneuver.samples[0]?.start_nz ?? 1 });
   const onTimeChange = useCallback(
     (t: number, g: number) => setNow({ t, g }),
     [],

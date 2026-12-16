@@ -1,9 +1,8 @@
 """Feature encoding for the CGEM OOD detector.
 
-The OOD detector operates over a fixed feature vector derived from the
-``RowSpec`` columns of the synthetic dataset. Encoding choices are
-documented in ``docs/publication/osf_preregistration.md`` and locked
-before any test-set evaluation.
+V2 uses 15 descriptors for inline summaries and 28 for complete profiles.
+Physical inputs alone encode countermeasures. See docs/models/physiology.md.
+The following list describes the historical 17-column v1 representation.
 
 Numeric features (passed through):
     g_peak_abs                — max abs Nz from the maneuver profile
@@ -25,9 +24,6 @@ Ordinal feature:
                                 detector has a single scalar capturing
                                 "countermeasure intensity"
 
-The output is a ``pd.DataFrame`` with stable column ordering driven by
-``FEATURE_COLUMNS``; this is what every consumer (Mahalanobis,
-IsolationForest baseline, future surrogate) reads from.
 """
 
 from __future__ import annotations
@@ -95,8 +91,14 @@ def _encode_cm(label: object) -> float:
 
 # ── Public API ────────────────────────────────────────────────────────
 
+EXPOSURE_COLUMNS = (
+    "g_min", "g_max", "negative_s", "positive_area_g_s", "negative_area_g_s",
+    *(name for level in (2, 4, 6, 8) for name in (f"s_at_least_{level}g", f"longest_{level}g_s")),
+)
+
+
 def extract_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Return a feature DataFrame with the columns in ``FEATURE_COLUMNS``.
+    """Encode v2 exposures, v2 inline summaries or the frozen v1 schema.
 
     Input ``df`` must be a slice of the synthetic dataset produced by
     :func:`cgem_ext.data.generate_dataset.generate` (any subset of rows
@@ -127,11 +129,28 @@ def extract_features(df: pd.DataFrame) -> pd.DataFrame:
 
     out["cm_ordinal"] = df["countermeasures_label"].map(_encode_cm).astype(float).values
 
-    # Stable column ordering
+    if "input_kind" in df:
+        # Profiles and inline descriptors use separate estimators. Never
+        # impute an unobserved exposure history from a peak and duration.
+        inline = df["input_kind"].eq("inline")
+        if inline.any() and not inline.all():
+            raise ValueError("Separate inline descriptors and full exposures")
+        out = out.drop(columns=["g_tolerance_multiplier", "cm_ordinal"])
+        out.loc[df["who_profile"].notna(), "dehydration_level"] = 0.0
+        # With this API and training grid only, unmodified custom is preset 2.
+        alias = df["who_profile"].isna() & df["dehydration_level"].eq(0)
+        out.loc[alias, "who_2"] = 1.0
+        out.loc[alias, "who_custom"] = 0.0
+        if not inline.all():
+            out = pd.concat([out, df.loc[:, list(EXPOSURE_COLUMNS)].astype(float)], axis=1)
+        return out
+
+    # Stable v1 column ordering
     return out[list(FEATURE_COLUMNS)]
 
 
 __all__ = [
+    "EXPOSURE_COLUMNS",
     "FEATURE_COLUMNS",
     "NUMERIC_FEATURES",
     "ORDINAL_FEATURES",

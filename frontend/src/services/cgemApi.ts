@@ -74,7 +74,10 @@ export async function postSweep(req: SweepRequest): Promise<SweepResponse> {
 }
 
 export async function postRunCgem(req: RunCGEMRequest): Promise<CGEMRunResponse> {
-  const { data } = await cgemHttp.post<CGEMRunResponse>('/run-cgem', req);
+  const { mode = 'fortran', ...native } = req;
+  const { data } = mode === 'fortran'
+    ? await cgemHttp.post<CGEMRunResponse>('/run-cgem', native)
+    : await cgemHttp.post<CGEMRunResponse>('/simulate-python', req);
   return data;
 }
 

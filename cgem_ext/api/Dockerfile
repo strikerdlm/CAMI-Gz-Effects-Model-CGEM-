@@ -5,14 +5,14 @@
 # `/run-cgem` and `/sensitivity/{target}` work out of the box.
 #
 # Build:
-#   docker build -f cgem_ext/api/Dockerfile -t cgem-ext-api:0.1.0 .
+#   docker build -f cgem_ext/api/Dockerfile -t cgem-ext-api:0.2.0 .
 #
 # Run:
-#   docker run --rm -p 8000:8000 cgem-ext-api:0.1.0
+#   docker run --rm -p 8000:8000 cgem-ext-api:0.2.0
 #
 # Push to GHCR (paper-1 reproducibility):
-#   docker tag cgem-ext-api:0.1.0 ghcr.io/strikerdlm/cgem-ext-api:0.1.0
-#   docker push ghcr.io/strikerdlm/cgem-ext-api:0.1.0
+#   docker tag cgem-ext-api:0.2.0 ghcr.io/strikerdlm/cgem-ext-api:0.2.0
+#   docker push ghcr.io/strikerdlm/cgem-ext-api:0.2.0
 
 FROM python:3.12-slim AS base
 
@@ -41,6 +41,7 @@ COPY *.py /app/
 COPY Aerobatics_sample_inputs /app/Aerobatics_sample_inputs
 COPY data/datasets/cgem_synthetic_v1.parquet /app/data/datasets/
 COPY data/datasets/cgem_synthetic_v1.meta.json /app/data/datasets/
+COPY data/datasets/cgem_synthetic_v2.* /app/data/datasets/
 COPY data/results /app/data/results
 COPY tools /app/tools
 COPY cgem_ext /app/cgem_ext

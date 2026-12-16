@@ -1,0 +1,48 @@
+{
+  "version": "cgem-1.1.0.1-python-v1",
+  "scope": "all printed external rows, shipped executable, synthetic grid",
+  "platform": "Linux x86_64",
+  "python": "3.12.16",
+  "numpy": "2.3.5",
+  "native_ieee_flags": {
+    "IEEE_DENORMAL": 1944
+  },
+  "v2_fields": [
+    "time_to_greyout_s",
+    "time_to_blackout_s",
+    "time_to_gloc_s",
+    "c_bank_min",
+    "hlap_min"
+  ],
+  "sha256": {
+    "cgem": "a6f57c67616b78f5fee757cb066f356bd8ea9856cd1a941cc304c343334b7da7",
+    "cgem.f": "ff67794e6edaf187ff30ebae38c6931a9cb3085661905abdca7d0c67d2c5c55a",
+    "gloc_inp.dat": "1a96c8c48e935dc09d68c7be714911a4030721d8f029c22a552affd49a7440e0",
+    "cgem_synthetic_v2.parquet": "f3c14851fd400df303149676fb8e41de26eb88d609ebc4d6c808227d0762f47b",
+    "cgem_synthetic_v1.parquet": "a4814850b36069ade29d3bbb0f048443ada80e613ae73a00912e93cdbf95989f"
+  },
+  "runs": 1944,
+  "printed_rows": 26441,
+  "transition_totals_gloc_greyout_blackout": [
+    174,
+    595,
+    377
+  ],
+  "exact_clock_and_counter_runs": 1944,
+  "absolute_tolerance": 0.001,
+  "max_errors": {
+    "g": 0.0004999847412108238,
+    "geff": 0.0004999847412108238,
+    "c_bank": 0.0004997482299806677,
+    "f_con": 0.000499725341796875,
+    "f_vis": 0.0004999694824228129,
+    "f_bo": 0.0004999389648432384,
+    "bo_bank": 0.0004998264312745526,
+    "hlap": 0.0004999999999881766
+  },
+  "v2_native_fields": 9720,
+  "v2_native_matches": 9720,
+  "failed_runs": 0,
+  "first_divergence": null,
+  "passed": true
+}

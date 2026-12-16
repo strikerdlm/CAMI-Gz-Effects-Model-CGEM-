@@ -15,87 +15,27 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(REPO_ROOT))
 sys.path.insert(0, str(SCRIPTS_DIR))
 
-from maneuvers_catalog import CATALOG  # noqa: E402
 from attitude_synthesis import attach_attitude_to_samples  # noqa: E402
 
-INPUTS_DIR = REPO_ROOT / "Aerobatics_sample_inputs"
+from aerobatic_profiles import PROFILES, RATE_SOURCES, load_profile, to_ramps  # noqa: E402
+from maneuvers_catalog import CATALOG  # noqa: E402
+
 OUTPUT = REPO_ROOT / "frontend" / "src" / "data" / "maneuvers.json"
 
 
-def parse_txt(path: Path) -> list[dict[str, float]]:
-    """Parse a `(g_value, duration_ms)` profile file. First line = row count."""
-    lines = [ln.strip() for ln in path.read_text().splitlines() if ln.strip()]
-    if not lines:
-        return []
-    samples: list[dict[str, float]] = []
-    for ln in lines[1:]:
-        parts = [p.strip() for p in ln.split(",")]
-        if len(parts) != 2:
-            continue
-        try:
-            nz = float(parts[0])
-            dur_ms = float(parts[1])
-        except ValueError:
-            continue
-        samples.append({"nz": nz, "duration_ms": dur_ms})
-    return samples
-
-
-def candidate_filenames(identifier: str, category: str) -> list[Path]:
-    """Some catalog identifiers don't perfectly match filenames (military ACM
-    entries drop the `military_` prefix in the catalog id but keep it in the
-    .txt name; extreme post-stall and conceptual likewise vary)."""
-    stems = {
-        identifier,
-        identifier.replace("_", ""),
-        identifier.replace("_", "").lower(),
-    }
-    if category == "military_acm":
-        stems.add(f"military_{identifier}")
-        # Reverse-mapping for naming quirks in the txt corpus
-        rev = {
-            "corner_velocity_turn": "military_corner_velocity_turn",
-            "defensive_break_9g": "military_defensive_break_9g",
-            "defensive_break_chaff_flare": "military_defensive_break_chaff_flare",
-            "defensive_jink": "military_defensive_jink",
-            "defensive_spiral": "military_defensive_spiral",
-            "flat_scissors_defensive": "military_flat_scissors",
-            "helicopter_bugout": "military_helicopter_bugout",
-            "high_yoyo_offensive": "military_high_yoyo",
-            "lag_pursuit_roll": "military_lag_pursuit_roll",
-            "last_ditch_break": "military_last_ditch_break",
-            "low_yoyo_offensive": "military_low_yoyo",
-            "push_pull_missile_evasion": "military_push_pull_evasion",
-            "rate_fight_sustained": "military_rate_fight",
-            "rolling_scissors": "military_rolling_scissors",
-            "slatted_high_aoa_turn": "military_slatted_high_aoa_turn",
-            "strike_turn_strafing_pullout": "military_strike_pullout",
-            "sustained_9g_turn": "military_sustained_9g_turn",
-            "vertical_climb_missile_evasion": "military_vertical_climb_evasion",
-        }
-        if identifier in rev:
-            stems.add(rev[identifier])
-        stems.add(f"military_combat_{identifier}")
-    if identifier == "half_vert_roll_neg_pull":
-        stems.add("halfverticalrollwnegpullout")
-    if identifier == "outside_inside_vert8":
-        stems.add("outsideinsidevertical8")
-    return [INPUTS_DIR / f"{s}.txt" for s in stems]
-
-
 def main() -> None:
+    if set(CATALOG) != set(PROFILES):
+        raise ValueError("Catalog and profile identifiers differ")
     records: list[dict] = []
-    missing: list[str] = []
     for identifier, meta in sorted(CATALOG.items()):
+        filename = PROFILES[identifier][0]
         samples: list[dict[str, float]] = []
-        filename = ""
-        for c in candidate_filenames(identifier, meta.category.value):
-            if c.exists():
-                samples = parse_txt(c)
-                filename = c.name
-                break
-        if not samples:
-            missing.append(identifier)
+        g = 1.0
+        ramps = to_ramps(load_profile(identifier))
+        for rate, ms in ramps:
+            end = round(g + rate * ms / 1000, 8)
+            samples.append({"start_nz": g, "nz": end, "duration_ms": ms})
+            g = end
         enriched_samples = attach_attitude_to_samples(
             meta.identifier,
             meta.category.value,
@@ -109,10 +49,11 @@ def main() -> None:
             "category": meta.category.value,
             "description": meta.description,
             "aircraft": meta.aircraft,
-            "peak_pos_gz": meta.peak_pos_gz,
-            "peak_neg_gz": meta.peak_neg_gz,
-            "onset_rate_g_per_s": meta.onset_rate_g_per_s,
-            "total_duration_s": meta.total_duration_s,
+            "input_kind": "rate_g_per_s" if identifier in RATE_SOURCES else "held_g",
+            "peak_pos_gz": max(s["nz"] for s in samples),
+            "peak_neg_gz": min(0, min(s["nz"] for s in samples)),
+            "onset_rate_g_per_s": max(abs(rate) for rate, _ in ramps),
+            "total_duration_s": sum(ms for _, ms in ramps) / 1000,
             "aresti_family": meta.aresti_family,
             "aresti_code": meta.aresti_code,
             "sustained_gz": meta.sustained_gz,
@@ -127,10 +68,6 @@ def main() -> None:
     OUTPUT.write_text(json.dumps(records, indent=2, ensure_ascii=False), encoding='utf-8')
 
     print(f"wrote {len(records)} maneuvers to {OUTPUT}")
-    if missing:
-        print(f"warning: {len(missing)} catalog entries had no .txt profile:")
-        for m in missing:
-            print(f"  - {m}")
 
 
 if __name__ == "__main__":

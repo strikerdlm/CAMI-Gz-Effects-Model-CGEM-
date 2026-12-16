@@ -35,6 +35,7 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from cgem_ext.api.inference import build_inference_row
+from cgem_ext.api.physiology import PythonRequest, PythonResponse, run_python
 from cgem_ext.api.schemas import (
     CGEMRunData,
     CGEMRunResponse,
@@ -69,13 +70,12 @@ def _lifespan(state_factory: Callable[[], AppState]):
 def create_app(state_factory: Callable[[], AppState] = AppState.build) -> FastAPI:
     app = FastAPI(
         title="CGEM ML Extension API",
-        version="0.1.0",
+        version="0.2.0",
         description=(
             "ML-augmented framework for CAMI G-Effects Model: surrogate "
             "emulator, OOD detection, conformal prediction intervals, "
-            "global sensitivity analysis, and authoritative subprocess "
-            "path. The Fortran physiology core is unchanged; this API "
-            "is additive."
+            "archived sensitivity analysis, native reference simulation and "
+            "experimental Python physiology for research."
         ),
         lifespan=_lifespan(state_factory),
     )
@@ -130,6 +130,8 @@ def _interval(
 
 def _predict_one(state: AppState, req: PredictionRequest) -> PredictionResponse:
     df, resolved = build_inference_row(req)
+    if resolved.waveform is None and state.inline is not None:
+        state = state.inline
     target_outputs: list[TargetPrediction] = []
 
     category = str(df["maneuver_category"].iloc[0])
@@ -278,6 +280,12 @@ def _register_routes(app: FastAPI) -> None:
             [frame.gz for frame in result.frames], req.pilot, req.scenario,
         )
         return result
+
+    @app.post("/simulate-python", response_model=PythonResponse, tags=["inference"])
+    async def simulate_python(req: PythonRequest, request: Request) -> PythonResponse:
+        """External-profile Python replay or an unvalidated research hypothesis."""
+        async with request.app.state.cgem_run_semaphore:
+            return await run_in_threadpool(run_python, req)
 
     @app.post("/run-cgem", response_model=CGEMRunResponse, tags=["inference"])
     async def run_cgem(req: RunCGEMRequest, request: Request) -> CGEMRunResponse:

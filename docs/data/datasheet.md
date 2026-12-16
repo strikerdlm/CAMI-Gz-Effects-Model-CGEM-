@@ -1,5 +1,7 @@
 # Datasheet — `cgem_synthetic_v1`
 
+> Historical v1 results. The current service uses the [v2 grouped evaluation and physiology engines](../models/physiology.md). Use commit `4192faa0` to replay v1.
+
 A synthetic dataset of CAMI G-Effects Model (CGEM) outputs over a structured cross-product of aerobatic maneuvers and pilot configurations. Used to train and validate the surrogate emulator (`cgem_ext.surrogate`), the OOD detector (`cgem_ext.ood`), and the global sensitivity analysis (`cgem_ext.sensitivity`) shipped in the v0.1.0 ML extension layer.
 
 This datasheet follows the framework of Gebru *et al.* (2018), [*Datasheets for Datasets*](https://arxiv.org/abs/1803.09010).

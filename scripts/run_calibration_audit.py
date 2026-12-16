@@ -14,31 +14,8 @@ import pandas as pd
 import xgboost
 
 from cgem_ext.api.state import AppState, eligible_interval_rows
-from cgem_ext.data.splits import stratified_split
+from cgem_ext.data.splits import split_by_maneuver, stratified_split
 from cgem_ext.surrogate import TARGETS, build_surrogate
-
-
-def split_by_maneuver(
-    frame: pd.DataFrame, *, seed: int,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Disjoint maneuver IDs; allocate group counts within each category."""
-    groups = frame[["maneuver", "maneuver_category"]].drop_duplicates()
-    if groups.isna().any().any() or groups["maneuver"].duplicated().any():
-        raise ValueError("Each maneuver must belong to exactly one known category")
-    rng = np.random.default_rng(seed)
-    partition: dict[str, int] = {}
-    for _, stratum in groups.groupby("maneuver_category", sort=True):
-        names = rng.permutation(sorted(stratum["maneuver"]))
-        n = len(names)
-        n_test = max(1, round(n * 0.15)) if n >= 3 else 0
-        n_cal = max(1, round(n * 0.15)) if n >= 3 else 0
-        for idx, name in enumerate(names):
-            partition[name] = 0 if idx < n - n_test - n_cal else 1 if idx < n - n_test else 2
-    assignments = frame["maneuver"].map(partition).to_numpy()
-    indices = tuple(np.flatnonzero(assignments == i) for i in range(3))
-    if any(len(idx) == 0 for idx in indices):
-        raise ValueError("Not enough maneuvers for train, calibration and test")
-    return indices[0], indices[1], indices[2]
 
 
 def _summarize(

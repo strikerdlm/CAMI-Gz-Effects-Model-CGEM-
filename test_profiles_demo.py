@@ -10,7 +10,8 @@ matplotlib.use('Agg')  # Use non-interactive backend
 import matplotlib.pyplot as plt
 import seaborn as sns
 import pandas as pd
-from aerobatic_profiles import load_all_profiles, load_profile, PROFILES
+from aerobatic_profiles import load_all_profiles, PROFILES
+from cgem_ext.exposure import requested_g
 
 def test_profile_loading():
     """Test loading all profiles."""
@@ -23,9 +24,10 @@ def test_profile_loading():
     # Verify each profile
     for profile_id, samples in profiles.items():
         filename, description = PROFILES[profile_id]
-        total_duration = sum(sample.duration_ms for sample in samples)
-        max_pos_g = max((sample.nz for sample in samples), default=0)
-        min_neg_g = min((sample.nz for sample in samples), default=0)
+        z = requested_g(samples)
+        total_duration = len(z)
+        max_pos_g = z.max()
+        min_neg_g = z.min()
         
         print(f"  📁 {profile_id}: {len(samples)} samples, {total_duration/1000:.1f}s, {min_neg_g:.1f}G to +{max_pos_g:.1f}G")
     
@@ -45,19 +47,9 @@ def test_visualization():
     profile_id = list(profiles.keys())[0]
     samples = profiles[profile_id]
     
-    # Convert to time series
-    time_points = []
-    g_values = []
-    current_time = 0
-    
-    for sample in samples:
-        time_points.extend([current_time, current_time + sample.duration_ms])
-        g_values.extend([sample.nz, sample.nz])
-        current_time += sample.duration_ms
-    
-    # Convert to seconds
-    time_points = [t/1000 for t in time_points]
-    
+    g_values = np.r_[1.0, requested_g(samples)]
+    time_points = np.arange(len(g_values)) / 1000
+
     # Plot
     ax.plot(time_points, g_values, linewidth=2, label=profile_id)
     ax.axhline(y=0, color='black', linestyle='--', alpha=0.5)
@@ -82,12 +74,10 @@ def test_statistics():
     stats_data = []
     
     for profile_id, samples in profiles.items():
-        g_values = [sample.nz for sample in samples]
-        durations = [sample.duration_ms for sample in samples]
-        
-        total_duration = sum(durations)
-        weighted_mean = sum(g * d for g, d in zip(g_values, durations)) / total_duration
-        
+        g_values = requested_g(samples)
+        total_duration = len(g_values)
+        weighted_mean = np.mean(g_values)
+
         stats = {
             'Profile': profile_id.replace('_', ' ').title(),
             'Samples': len(samples),

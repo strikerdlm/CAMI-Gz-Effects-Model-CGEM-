@@ -23,8 +23,9 @@ Open [Flight lab](http://127.0.0.1:5173/simulator), select **Vision demo** and p
 
 - **Flight lab** synchronizes the aircraft, instruments, signed Gz trace and native CGEM states. The [flight lab guide](FLIGHT_SIMULATOR.md) covers controls, scientific sources, modeling assumptions and MP4 export.
 - **Dashboard** shows time histories for a catalog profile. Loss and recovery are independent for peripheral vision, central vision and consciousness. “Any loss” counts overlapping time once. Use the JSON export to inspect samples.
-- **Prediction** and **Batch** use a surrogate trained on simulated runs. Read the [emulator card](../docs/models/emulator_card.md) for repeated inputs, validation splits and limits on interpretation. Individual human tolerance requires independent validation.
-- **Analysis** explains the catalog maneuvers. **About** lists the FAA reports and human studies that informed the interface.
+- **Prediction** defaults to native Fortran. Select Python reference or the experimental 5 s delay cap to inspect the corresponding series. Changing the engine clears the previous simulation. The Python display retains all transitions and uses 50 Hz samples between them.
+- **Prediction** and **Batch** also use a v2 emulator trained on simulated outcomes. See [validation and limits](../docs/models/physiology.md). Individual human tolerance requires independent validation.
+- **Analysis** shows archived v1 sensitivity indices and explains the catalog maneuvers. **About** lists the FAA reports and human studies that informed the interface.
 
 ## Development
 
@@ -42,3 +43,5 @@ The build regenerates `src/data/maneuvers.json` from the Python catalog and samp
 The optional overview clip uses the actual flight renderer. With the API and Vite on the ports above, Playwright Chromium installed and FFmpeg on the path, run `node scripts/render-preview.mjs` to regenerate the five-second WebM and poster. The script records 150 fixed simulation times and prints the signed Gz trace hash.
 
 See the [aircraft asset provenance](public/models/README.md).
+
+To test the engine selector against an already running local API, run `CGEM_LIVE_API=1 npx playwright test e2e/physiology.spec.ts`. The default uses fixtures.

@@ -78,6 +78,8 @@ data/results/*
 # regenerating from the Fortran binary.
 !data/datasets/cgem_synthetic_v1.parquet
 !data/datasets/cgem_synthetic_v1.meta.json
+!data/datasets/cgem_synthetic_v2.parquet
+!data/datasets/cgem_synthetic_v2.meta.json
 
 # Exception: ship the Phase-4 sensitivity CSVs + manifest so paper-1
 # reviewers can verify the Sobol / Morris rankings without re-running

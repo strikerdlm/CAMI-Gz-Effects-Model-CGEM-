@@ -14,6 +14,7 @@ attaches it to the application so handlers can do
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -22,8 +23,9 @@ import numpy as np
 import pandas as pd
 
 import cgem_ext
-from cgem_ext.data.splits import stratified_split
+from cgem_ext.data.splits import effective_grid, split_by_maneuver
 from cgem_ext.ood import ConformalAbstention, MahalanobisOOD
+from cgem_ext.ood.exposure import ExposureOOD
 from cgem_ext.surrogate import (
     TARGETS,
     MondrianSplitConformal,
@@ -41,7 +43,7 @@ def _repo_root() -> Path:
 
 
 def _resolve_dataset(repo_root: Path) -> Path:
-    path = repo_root / "data" / "datasets" / "cgem_synthetic_v1.parquet"
+    path = repo_root / "data" / "datasets" / "cgem_synthetic_v2.parquet"
     if not path.is_file():
         raise FileNotFoundError(
             f"Canonical dataset not found at {path}. Run "
@@ -66,7 +68,8 @@ class AppState:
     master_seed: int
     surrogates: dict[str, XGBSurrogate | TwoStageXGBSurrogate] = field(default_factory=dict)
     conformals: dict[str, MondrianSplitConformal] = field(default_factory=dict)
-    ood_detector: MahalanobisOOD | None = None
+    ood_detector: ExposureOOD | MahalanobisOOD | None = None
+    inline: AppState | None = None
     ood_abstainer: ConformalAbstention | None = None
     sensitivity_df: pd.DataFrame | None = None
     sensitivity_manifest: dict | None = None
@@ -75,13 +78,7 @@ class AppState:
 
     @classmethod
     def build(cls) -> AppState:
-        """Train all models from the canonical dataset.
-
-        Wall-clock at startup: ~30 s for the full 5-target surrogate
-        suite + OOD + conformal layers on `cgem_synthetic_v1`. This is
-        a one-time cost paid at server boot; each request afterwards is
-        sub-millisecond per row.
-        """
+        """Fit two grouped v2 models once at startup."""
         repo_root = _repo_root()
         dataset_path = _resolve_dataset(repo_root)
         df = pd.read_parquet(dataset_path)
@@ -91,8 +88,42 @@ class AppState:
         meta_path = dataset_path.with_suffix(".meta.json")
         meta = json.loads(meta_path.read_text()) if meta_path.is_file() else {}
 
-        sp = stratified_split(df, seed=meta.get("master_seed", 42))
-        train_df, val_df, _test_df = sp.apply(df)
+        if hashlib.sha256(dataset_path.read_bytes()).hexdigest() != meta.get("parquet_sha256"):
+            raise ValueError("v2 training data and manifest disagree")
+        from aerobatic_profiles import PROFILE_DIR, PROFILES
+
+        if set(meta["profiles"]) != set(PROFILES) or len(df) != 27 * len(PROFILES):
+            raise ValueError("Incomplete v2 training grid")
+        for key, (filename, _) in PROFILES.items():
+            if (
+                hashlib.sha256((PROFILE_DIR / filename).read_bytes()).hexdigest()
+                != meta["profiles"][key]["sha256"]
+            ):
+                raise ValueError(f"Profile changed after v2 generation: {key}")
+        df = effective_grid(df)
+        train, cal, _test = split_by_maneuver(df, seed=meta["master_seed"])
+        train_df, val_df = df.iloc[train], df.iloc[cal]
+        state = cls._train(dataset_path, meta, train_df, val_df)
+        state.inline = cls._train(
+            dataset_path,
+            meta,
+            train_df.assign(input_kind="inline"),
+            val_df.assign(input_kind="inline"),
+        )
+
+        # Historical Sobol estimates are explicitly labelled v1 in the API.
+        sens_path = _resolve_sensitivity_csv(repo_root)
+        if sens_path is not None:
+            state.sensitivity_df = pd.read_csv(sens_path)
+            manifest_path = sens_path.parent / "manifest.json"
+            if manifest_path.is_file():
+                state.sensitivity_manifest = json.loads(manifest_path.read_text())
+        return state
+
+    @classmethod
+    def _train(
+        cls, dataset_path: Path, meta: dict, train_df: pd.DataFrame, val_df: pd.DataFrame
+    ) -> AppState:
 
         state = cls(
             package_version=getattr(cgem_ext, "__version__", "unknown"),
@@ -102,7 +133,7 @@ class AppState:
         )
 
         # 1. OOD detector + conformal abstainer
-        ood = MahalanobisOOD().fit(train_df)
+        ood = ExposureOOD().fit(train_df)
         abstainer = ConformalAbstention(alpha=0.05).calibrate(ood.score(val_df))
         state.ood_detector = ood
         state.ood_abstainer = abstainer
@@ -114,14 +145,6 @@ class AppState:
             cp = state._fit_conformal(model, spec, val_df)
             if cp is not None:
                 state.conformals[spec.name] = cp
-
-        # 3. Sensitivity CSV (loaded if present)
-        sens_path = _resolve_sensitivity_csv(repo_root)
-        if sens_path is not None:
-            state.sensitivity_df = pd.read_csv(sens_path)
-            manifest_path = sens_path.parent / "manifest.json"
-            if manifest_path.is_file():
-                state.sensitivity_manifest = json.loads(manifest_path.read_text())
 
         return state
 
@@ -157,7 +180,6 @@ def eligible_interval_rows(spec: TargetSpec, frame: pd.DataFrame) -> pd.DataFram
         return frame
     assert spec.event_column is not None
     return frame.loc[frame[spec.event_column] == 1]
-
 
 
 __all__ = ["AppState"]

@@ -4,35 +4,10 @@ Cross-product CGEM runner that materialises a reproducible parquet of
 ``(input features, CGEM outputs)`` rows for downstream surrogate
 training, OOD detector fitting, and global sensitivity analysis.
 
-Two arms compose the standard grid:
-
-* **Standard** — ``who_profile in {1..6}`` × ``countermeasures in {none,
-  agsm, suit_agsm}``. The Fortran model overrides subject physiology
-  (BPs, flows, reserves) to the FAA preset when ``who_profile`` is set,
-  so the dehydration knob and the G-tolerance multiplier are no-ops on
-  this arm and are therefore not varied. Per maneuver: ``6 × 3 = 18``
-  rows.
-* **Custom** — ``who_profile=None`` × ``g_tolerance_multiplier in
-  {low, nominal, high}`` × ``dehydration in {none, mild, severe}`` ×
-  ``countermeasures in {none, agsm, suit_agsm}``. The original grid retains
-  all three multiplier values for reproducibility. In external-profile
-  mode custom() reads the multiplier but leaves its outputs unchanged.
-  Each maneuver has 27 custom rows across nine effective settings.
-
-Per maneuver: ``18 + 27 = 45`` rows. Across 72 maneuvers: **3,240 rows**.
-
-Reproducibility:
-
-- The compiled CGEM binary is hashed (SHA-256) at run start and written
-  to the sidecar metadata; CI verifies the same SHA before re-using the
-  dataset.
-- A master seed produces deterministic per-row seeds via SHA-derived
-  hashing; multiprocessing workers receive their seed alongside the
-  RowSpec rather than sharing a Python RNG.
-- Every run emits a JSON sidecar with the binary SHA, package version,
-  master seed, tier definitions, host, wall-clock, row counts by status,
-  and ISO timestamp.
-
+Each maneuver has six presets and three custom dehydration levels under
+three equipment conditions. This yields 27 declared settings, 1,944 rows
+across the catalog. The external routine ignores the tolerance multiplier.
+The original v1 table and its descriptors are frozen at commit 4192faa0.
 Usage:
 
     python -m cgem_ext.data.generate_dataset --smoke --output smoke.parquet
@@ -45,11 +20,9 @@ import argparse
 import hashlib
 import json
 import multiprocessing as mp
-import platform
 import shutil
 import sys
 import time
-import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -58,8 +31,15 @@ import numpy as np
 import pandas as pd
 
 import cgem_ext
-from aerobatic_profiles import PROFILES, load_profile
-from cgem_wrapper import CUSTOM_OUTPUT_DECODER, PilotConfig, run_cgem_for_profile
+from aerobatic_profiles import PROFILE_DIR, PROFILES, RATE_SOURCES, load_profile
+from cgem_ext.exposure import descriptors
+from cgem_wrapper import (
+    BASE_GLOC_INP,
+    CUSTOM_OUTPUT_DECODER,
+    PilotConfig,
+    _resolve_cgem_executable,
+    run_cgem_for_profile,
+)
 
 try:
     from maneuvers_catalog import get as _get_maneuver_meta
@@ -128,17 +108,6 @@ def _binary_sha256(binary_path: Path) -> str:
     return h.hexdigest()
 
 
-def _resolve_binary_path() -> Path:
-    repo_root = Path(__file__).resolve().parent.parent.parent
-    for name in ("cgem", "cgem.exe"):
-        candidate = repo_root / name
-        if candidate.is_file():
-            return candidate
-    raise FileNotFoundError(
-        f"CGEM binary not found in {repo_root}. Expected `cgem` or `cgem.exe`."
-    )
-
-
 # ──────────────────────────────────────────────────────────────────────
 # Maneuver-summary features (precomputed once per maneuver)
 # ──────────────────────────────────────────────────────────────────────
@@ -152,37 +121,6 @@ def _maneuver_summary(maneuver: str) -> dict:
     feature-space information about what it is regressing on.
     """
     samples = load_profile(maneuver)
-    if not samples:
-        return {
-            "maneuver_category": "unregistered",
-            "aresti_family": None,
-            "catalog_onset_rate_g_per_s": None,
-            "g_peak_abs": float("nan"),
-            "g_min": float("nan"),
-            "g_max": float("nan"),
-            "dgdt_max_g_per_s": float("nan"),
-            "profile_duration_s": float("nan"),
-            "num_profile_samples": 0,
-        }
-
-    g_values = np.asarray([s.nz for s in samples], dtype=float)
-    durations_ms = np.asarray([s.duration_ms for s in samples], dtype=float)
-    times_s = np.cumsum(durations_ms) / 1000.0
-
-    g_max = float(g_values.max())
-    g_min = float(g_values.min())
-    g_peak_abs = float(max(abs(g_max), abs(g_min)))
-
-    if len(g_values) > 1:
-        dt = np.diff(times_s)
-        dt = np.where(dt <= 0, 1e-6, dt)
-        dgdt = np.diff(g_values) / dt
-        dgdt_max = float(np.max(np.abs(dgdt)))
-    else:
-        dgdt_max = 0.0
-
-    profile_duration = float(times_s[-1]) if len(times_s) else 0.0
-
     if _get_maneuver_meta is not None:
         try:
             meta = _get_maneuver_meta(maneuver)
@@ -202,11 +140,8 @@ def _maneuver_summary(maneuver: str) -> dict:
         "maneuver_category": category,
         "aresti_family": aresti_family,
         "catalog_onset_rate_g_per_s": catalog_onset_rate,
-        "g_peak_abs": g_peak_abs,
-        "g_min": g_min,
-        "g_max": g_max,
-        "dgdt_max_g_per_s": dgdt_max,
-        "profile_duration_s": profile_duration,
+        **descriptors(samples),
+        "input_kind": "rate_g_per_s" if maneuver in RATE_SOURCES else "held_g",
         "num_profile_samples": len(samples),
     }
 
@@ -280,6 +215,7 @@ def _run_single(spec: RowSpec) -> dict:
     if spec.who_profile is None:
         cfg_kwargs["g_tolerance_multiplier"] = spec.g_tolerance_multiplier
 
+    run_dir: Path | None = None
     try:
         cfg = PilotConfig(**cfg_kwargs)  # type: ignore[arg-type]
         result, run_dir = run_cgem_for_profile(spec.maneuver, cfg)
@@ -287,11 +223,8 @@ def _run_single(spec: RowSpec) -> dict:
         return {**base_row, "status": "error", "error_msg": f"{type(exc).__name__}: {exc}"}
     finally:
         # run_cgem_for_profile creates its own tempdir; clean it eagerly.
-        try:
-            run_dir  # noqa: B018  (only set on success path)
+        if run_dir is not None:
             shutil.rmtree(run_dir, ignore_errors=True)
-        except NameError:
-            pass
 
     row = {
         **base_row,
@@ -320,39 +253,6 @@ def _run_single(spec: RowSpec) -> dict:
 # ──────────────────────────────────────────────────────────────────────
 
 
-def _spec_from_levels(
-    *,
-    maneuver: str,
-    arm: str,
-    who_profile: int | None,
-    gtm: float,
-    deh_label: str,
-    deh_value: float,
-    cm_label: str,
-    cm: dict[str, float],
-    master_seed: int,
-) -> RowSpec:
-    if arm == "standard":
-        row_id = f"std|{maneuver}|who{who_profile}|cm{cm_label}|deh{deh_label}"
-    else:
-        row_id = f"cust|{maneuver}|gtm{deh_label}|cm{cm_label}|deh{deh_label}|gtm{gtm:.2f}"
-    return RowSpec(
-        row_id=row_id,
-        maneuver=maneuver,
-        arm=arm,
-        who_profile=who_profile,
-        g_tolerance_multiplier=gtm,
-        dehydration_label=deh_label,
-        dehydration_level=deh_value,
-        countermeasures_label=cm_label,
-        gsuit_max_psi=cm["gsuit_max_psi"],
-        gsuit_coverage_fraction=cm["gsuit_coverage_fraction"],
-        agsm_effectiveness=cm["agsm_effectiveness"],
-        pbg_max_mmhg=cm["pbg_max_mmhg"],
-        seed=_row_seed(master_seed, row_id),
-    )
-
-
 def _enumerate_grid(
     maneuvers: list[str],
     *,
@@ -364,7 +264,7 @@ def _enumerate_grid(
     The standard arm fixes dehydration_level=0 and g_tolerance_multiplier=1
     because the Fortran model ignores both when who_profile is set (subject
     physiology is overridden to a FAA preset). Varying them in the standard
-    arm would produce redundant rows; the custom arm covers their effects.
+    arm would produce redundant rows. Only custom dehydration varies.
     """
     cm_items = list(COUNTERMEASURES_LEVELS.items())
     deh_items = list(DEHYDRATION_LEVELS.items())
@@ -390,11 +290,11 @@ def _enumerate_grid(
                     )
         if "custom" in arms:
             for gtm_label, gtm_value in G_TOLERANCE_TIERS.items():
+                if gtm_value != 1.0:
+                    continue
                 for cm_label, cm in cm_items:
                     for deh_label, deh_value in deh_items:
-                        row_id = (
-                            f"cust|{maneuver}|gtm{gtm_label}|cm{cm_label}|deh{deh_label}"
-                        )
+                        row_id = f"cust|{maneuver}|gtm{gtm_label}|cm{cm_label}|deh{deh_label}"
                         yield RowSpec(
                             row_id=row_id,
                             maneuver=maneuver,
@@ -432,14 +332,28 @@ def generate(
     on row counts, status counts, and wall-clock without re-reading
     the parquet.
     """
+    output_path = Path(output_path)
+    if output_path.resolve().name in ("cgem_synthetic_v1.parquet", "cgem_synthetic_v1.meta.json"):
+        raise ValueError("The original v1 dataset is frozen")
     if maneuvers is None:
         maneuvers = sorted(PROFILES.keys())
     if smoke:
         maneuvers = maneuvers[:5]
         arms = ("standard", "custom")
 
+    if (
+        not maneuvers
+        or not arms
+        or len(set(maneuvers)) != len(maneuvers)
+        or len(set(arms)) != len(arms)
+    ):
+        raise ValueError("Select distinct maneuvers and arms")
+    if output_path.resolve().stem == "cgem_synthetic_v2" and (
+        smoke or set(maneuvers) != set(PROFILES) or set(arms) != {"standard", "custom"}
+    ):
+        raise ValueError("Partial grids require a separate output path")
     if workers <= 0:
-        workers = max(1, mp.cpu_count() - 1)
+        workers = min(8, max(1, mp.cpu_count() - 1))
 
     specs = list(_enumerate_grid(maneuvers, arms=arms, master_seed=master_seed))
     if smoke:
@@ -455,15 +369,17 @@ def generate(
     print(f"Total rows: {len(specs)}", flush=True)
     print(f"Workers:    {workers}", flush=True)
 
-    binary_sha = _binary_sha256(_resolve_binary_path())
-    run_id = uuid.uuid4().hex
+    binary_sha = _binary_sha256(_resolve_cgem_executable())
     start = time.time()
 
     rows: list[dict] = []
     if workers == 1:
         for i, spec in enumerate(specs):
             if i % 25 == 0 and i:
-                print(f"  [{i}/{len(specs)}] {spec.maneuver}/{spec.arm}/who{spec.who_profile}", flush=True)
+                print(
+                    f"  [{i}/{len(specs)}] {spec.maneuver}/{spec.arm}/who{spec.who_profile}",
+                    flush=True,
+                )
             rows.append(_run_single(spec))
     else:
         with mp.get_context("spawn").Pool(workers) as pool:
@@ -474,7 +390,11 @@ def generate(
 
     elapsed = time.time() - start
 
-    df = pd.DataFrame(rows)
+    df = pd.DataFrame(rows).sort_values("row_id", ignore_index=True)
+    if not df.status.eq("ok").all():
+        raise RuntimeError(
+            f"Native run failed, output withheld: {df.loc[df.status != 'ok', 'error_msg'].iloc[0]}"
+        )
 
     # Merge maneuver-summary features
     summaries = {m: _maneuver_summary(m) for m in maneuvers}
@@ -487,12 +407,19 @@ def generate(
 
     # Stable column ordering: ids → inputs → maneuver summary → outputs → status
     leading = [
-        "row_id", "maneuver", "maneuver_category", "arm",
-        "who_profile", "g_tolerance_multiplier",
-        "dehydration_label", "dehydration_level",
+        "row_id",
+        "maneuver",
+        "maneuver_category",
+        "arm",
+        "who_profile",
+        "g_tolerance_multiplier",
+        "dehydration_label",
+        "dehydration_level",
         "countermeasures_label",
-        "gsuit_max_psi", "gsuit_coverage_fraction",
-        "agsm_effectiveness", "pbg_max_mmhg",
+        "gsuit_max_psi",
+        "gsuit_coverage_fraction",
+        "agsm_effectiveness",
+        "pbg_max_mmhg",
         "row_seed",
     ]
     rest = [c for c in df.columns if c not in leading]
@@ -503,7 +430,26 @@ def generate(
     df.to_parquet(output_path, index=False)
 
     metadata = {
-        "run_id": run_id,
+        "version": "v2",
+        "physiology_reference": "CGEM 1.1.0.1 external",
+        "source_sha256": _binary_sha256(BASE_GLOC_INP.parent / "src" / "cgem.f"),
+        "sample_interval_ms": 1,
+        "training_exclusion": "Default custom at zero dehydration duplicates preset 2",
+        "native_build_flags": None,
+        "parquet_sha256": _binary_sha256(output_path),
+        "template_sha256": _binary_sha256(BASE_GLOC_INP),
+        "profiles": {
+            m: {
+                "sha256": _binary_sha256(PROFILE_DIR / PROFILES[m][0]),
+                "file": PROFILES[m][0],
+                "source": RATE_SOURCES.get(m, "synthetic"),
+                "units": "G/s" if m in RATE_SOURCES else "G",
+                "rule": "linear" if m in RATE_SOURCES else "1 ms transition then hold",
+                "initial_g": 1.0,
+                "duration_unit": "ms",
+            }
+            for m in maneuvers
+        },
         "master_seed": master_seed,
         "binary_sha256": binary_sha,
         "custom_output_decoder": CUSTOM_OUTPUT_DECODER,
@@ -511,8 +457,6 @@ def generate(
         "rows_total": len(df),
         "rows_ok": int((df["status"] == "ok").sum()),
         "rows_error": int((df["status"] == "error").sum()),
-        "wall_clock_s": round(elapsed, 2),
-        "host": platform.node(),
         "python": sys.version.split()[0],
         "smoke": bool(smoke),
         "maneuvers_count": len(maneuvers),
@@ -520,10 +464,9 @@ def generate(
         "tier_definitions": {
             "DEHYDRATION_LEVELS": DEHYDRATION_LEVELS,
             "COUNTERMEASURES_LEVELS": COUNTERMEASURES_LEVELS,
-            "G_TOLERANCE_TIERS": G_TOLERANCE_TIERS,
+            "G_TOLERANCE_TIERS": {k: v for k, v in G_TOLERANCE_TIERS.items() if v == 1.0},
             "WHO_PROFILES": WHO_PROFILES,
         },
-        "generation_timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
     metadata_path = output_path.with_suffix(".meta.json")
     metadata_path.write_text(json.dumps(metadata, indent=2, default=str))
@@ -546,7 +489,7 @@ def _cli() -> None:
     parser.add_argument(
         "--output",
         type=Path,
-        default=Path("data/datasets/cgem_synthetic_v1.parquet"),
+        default=Path("data/datasets/cgem_synthetic_v2.parquet"),
         help="Output parquet path (sidecar .meta.json written alongside).",
     )
     parser.add_argument(
@@ -575,6 +518,10 @@ def _cli() -> None:
     )
     args = parser.parse_args()
 
+    if (
+        args.smoke or args.maneuvers or args.arms != ["standard", "custom"]
+    ) and args.output.stem == "cgem_synthetic_v2":
+        parser.error("Select a separate --output for a partial grid.")
     generate(
         output_path=args.output,
         maneuvers=args.maneuvers,

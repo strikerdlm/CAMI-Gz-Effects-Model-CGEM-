@@ -11,6 +11,13 @@ extension-layer level (the upstream CGEM software DOI is fixed, see README).
 
 ## [Unreleased]
 
+### Python physiology and v2 replay (2026-12-15)
+
+- Added the [1 ms Python external reference and experimental physiology](docs/models/physiology.md), a separate API endpoint and a dashboard engine selector. Preserved the native Fortran source, executables, raw inputs and pulse-sim interface.
+- Corrected signed-rate handling for the seven legacy files. Standardized plots, durations and model inputs on the reconstructed profile. Fixed decoding for native centrifuge runs and sweeps.
+- Added the v2 dataset and grouped XGBoost evaluation, keeping 216 duplicate settings for reference replay only. The original v1 dataset and historical sensitivity results are preserved.
+- Added numerical comparison, push–pull sensitivity and independent-pilot evaluation tools. The [validation evidence](docs/validation/python_parity.json) covers simulator agreement. Human validation remains prospective.
+
 ### Flight replay and native physiology (2026-12-11)
 
 - Corrected the peripheral and central vision flow assignments in catalog runs. Both simulation routes now decode native periodic rows, millisecond transitions and repeated loss and recovery cycles consistently. Catalog duration includes the integration steps after the last reported sample.

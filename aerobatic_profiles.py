@@ -2,30 +2,10 @@
 Aerobatic Profiles Loader
 =========================
 
-This module provides a convenient way to load **aerobatic manoeuvre G-profiles**
-that can be fed into the Combined-G-Effects-Model (CGEM) or any other
-physiological model.  A *profile* is represented as a time-series of *(Nz,
-duration_ms)* tuples where
-
-* **Nz** – instantaneous normal acceleration (positive values are +Gz, negative
-  values are −Gz).
-* **duration_ms** – how long that Nz value is maintained, in **milliseconds**.
-
-The raw data is stored in plain-text files inside the directory
-`Aerobatics_sample_inputs/`.  Each file corresponds to a real aerobatic
-manoeuvre that was measured in-flight and later discretised for simulation.
-The first line of every file contains the **number of subsequent samples**.  All
-remaining lines contain the comma-separated pair `Nz, duration_ms`.
-
-Example file structure (excerpt from *hammerhead.txt*):
-
-```
-22            ← number of rows that follow
-0.0, 1000     ← Nz, duration_ms
-2.0, 1000
-0.3, 1000
-...
-```
+The seven original inputs are signed G/s ramps beginning at +1 G. Other
+catalog entries are synthetic held levels in G with a 1 ms transition.
+Durations are milliseconds in both formats. Never infer units from values.
+The sample's nz is the segment endpoint, including for the seven rate files.
 
 Quick-start
 -----------
@@ -56,12 +36,15 @@ Feel free to extend the table by adding new files to
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Tuple
 
 __all__ = [
     "Sample",
+    "RATE_SOURCES",
+    "to_ramps",
     "PROFILE_DIR",
     "PROFILES",
     "load_profile",
@@ -74,21 +57,46 @@ __all__ = [
 
 @dataclass(frozen=True)
 class Sample:
-    """A single entry of an aerobatic G-profile.
-
-    Attributes
-    ----------
-    nz : float
-        Instantaneous normal acceleration (+Gz / −Gz)
-    duration_ms : int
-        Time span for which *nz* is held, in milliseconds.
-    """
+    """Segment ending at nz G. A missing rate marks a held level."""
 
     nz: float
     duration_ms: int
+    rate_g_per_s: float | None = None
 
 
-# ---------------------------------------------------------------------------
+# Legacy aliases from the original CGEM distribution, with a regression test
+# comparing each input to the alias. See docs/models/physiology.md.
+RATE_SOURCES = {
+    "hammerhead": "hammerhd.txt",
+    "horizontal_rolling_360": "hr360.txt",
+    "outside_360": "os360.txt",
+    "outside_inside_vert8": "oiv8.txt",
+    "quarter_down_roll": "qdroll.txt",
+    "snap_45deg_down_roll": "s45droll.txt",
+    "half_vert_roll_neg_pull": "hvrollnp.txt",
+}
+
+
+def to_ramps(samples: List[Sample], g0: float = 1.0) -> List[Tuple[float, int]]:
+    """Encode the catalog in the exact precision used for native EGP files."""
+    ramps = []
+    g = g0
+    for sample in samples:
+        rate, ms = sample.rate_g_per_s, sample.duration_ms
+        if ms <= 0 or not math.isfinite(sample.nz) or (rate is not None and not math.isfinite(rate)):
+            raise ValueError("Invalid profile segment")
+        if rate is None:
+            if abs(sample.nz - g) > 1e-9:
+                ramps.append((float(f"{(sample.nz - g) * 1000:.6g}"), 1))
+            g = sample.nz
+            ramps.append((0.0, ms))
+        else:
+            rate = float(f"{rate:.6g}")
+            ramps.append((rate, ms))
+            g += rate * ms / 1000
+    return ramps
+
+
 # File mapping & metadata
 # ---------------------------------------------------------------------------
 
@@ -254,6 +262,7 @@ def load_profile(identifier: str, profile_dir: Path | None = None) -> List[Sampl
         ) from exc
 
     samples: List[Sample] = []
+    g = 1.0
     for idx, raw in enumerate(lines[1:], start=1):
         if not raw.strip():
             # Allow blank lines for readability
@@ -266,9 +275,15 @@ def load_profile(identifier: str, profile_dir: Path | None = None) -> List[Sampl
             raise ValueError(
                 f"Malformed line {idx+1} in {filepath}: '{raw}'. Expected 'float, int'"
             ) from exc
-        samples.append(Sample(nz=nz, duration_ms=duration_ms))
+        if not math.isfinite(nz) or duration_ms <= 0:
+            raise ValueError(f"Non-finite value or non-positive duration on line {idx+1} in {filepath}")
+        if identifier in RATE_SOURCES:
+            g += nz * duration_ms / 1000
+            samples.append(Sample(g, duration_ms, nz))
+        else:
+            samples.append(Sample(nz, duration_ms))
 
-    if len(samples) != expected_rows:
+    if not samples or len(samples) != expected_rows:
         raise ValueError(
             f"Row count mismatch in {filepath}: expected {expected_rows}, got {len(samples)}"
         )

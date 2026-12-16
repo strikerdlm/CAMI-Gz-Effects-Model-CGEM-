@@ -46,6 +46,7 @@ import type {
   PilotConfigRequest,
   PredictionRequest,
   PredictionResponse,
+  SimulationMode,
 } from '../services/types';
 import { pilotConfigFromPrefs, pilotConfigWithOverrides } from '../services/pilotConfig';
 import { useUserPrefs } from '../state/useUserPrefs';
@@ -76,6 +77,7 @@ const formatTime = (t: number | null | undefined): string =>
 export const PredictionPage: React.FC = () => {
   const prefs = useUserPrefs();
   const preferredPilot = useMemo(() => pilotConfigFromPrefs(prefs), [prefs]);
+  const [mode, setMode] = useState<SimulationMode>('fortran');
   const [selectedProfileId, setSelectedProfileId] = useState('high_g_turn');
   const [whoProfile, setWhoProfile] = useState<number | null>(preferredPilot.who_profile);
   const [countermeasures, setCountermeasures] = useState({
@@ -101,6 +103,7 @@ export const PredictionPage: React.FC = () => {
 
   const handleRunCgem = () => {
     runCgemMutation.mutate({
+      mode,
       maneuver: selectedProfileId,
       pilot: requestBody.pilot,
     });
@@ -111,6 +114,7 @@ export const PredictionPage: React.FC = () => {
   const prediction: PredictionResponse | undefined =
     predictMutation.variables === requestBody ? predictMutation.data : undefined;
   const cgemRun = runCgemMutation.variables?.pilot === requestBody.pilot &&
+    runCgemMutation.variables.mode === mode &&
     runCgemMutation.data?.maneuver === selectedProfileId
     ? adaptCgemRun(runCgemMutation.data)
     : null;
@@ -131,9 +135,8 @@ export const PredictionPage: React.FC = () => {
               CGEM Physiological Prediction
             </h2>
             <p className="text-surface-400 max-w-3xl">
-              Configure pilot parameters and run the surrogate emulator
-              (fast) or invoke the validated FAA Fortran binary
-              (authoritative). Both paths share the same form below.
+              Compare the emulator with a reference simulation or explore the experimental
+              push–pull hypothesis. All results are for research only.
             </p>
           </div>
           <div className="text-xs text-surface-400 text-right space-y-1">
@@ -325,6 +328,20 @@ export const PredictionPage: React.FC = () => {
                 </>
               )}
             </button>
+            <label className="block text-sm text-surface-300">
+              Physiology engine
+              <select value={mode} onChange={(e) => setMode(e.target.value as SimulationMode)}
+                className="mt-2 block w-full rounded-lg border border-surface-600 bg-surface-900 p-2">
+                <option value="fortran">FAA Fortran reference</option>
+                <option value="reference">Python reference</option>
+                <option value="capped">Python research · 5 s delay cap</option>
+              </select>
+            </label>
+            {mode === 'capped' && (
+              <p className="text-xs text-amber-300">
+                Unvalidated hypothesis using double precision and a capped response delay.
+              </p>
+            )}
             <button
               onClick={handleRunCgem}
               disabled={!apiReachable || runCgemMutation.isPending}
@@ -338,7 +355,7 @@ export const PredictionPage: React.FC = () => {
               ) : (
                 <>
                   <FlaskConical className="w-5 h-5" />
-                  Run authoritative CGEM
+                  Run {mode === 'fortran' ? 'Fortran CGEM' : 'Python simulation'}
                 </>
               )}
             </button>
@@ -371,7 +388,13 @@ export const PredictionPage: React.FC = () => {
             </div>
           )}
 
-          {/* Authoritative CGEM event-time cards */}
+          {cgemRun && (
+            <p className="text-xs text-surface-300">
+              {runCgemMutation.data?.engine ?? 'FAA Fortran'} · {mode === 'capped' ? 'Experimental 5 s cap' : 'Reference'}
+              {runCgemMutation.data?.min_reserve_1ms_s !== undefined &&
+                ` · Minimum reserve at 1 ms resolution ${formatTime(runCgemMutation.data.min_reserve_1ms_s)}`}
+            </p>
+          )}
           {cgemRun && (
             <motion.div
               initial={{ opacity: 0, scale: 0.97 }}
@@ -401,7 +424,7 @@ export const PredictionPage: React.FC = () => {
 
           {runCgemMutation.isError && (
             <div className="glass-light rounded-xl p-4 text-sm border border-rose-500/30">
-              <p className="text-rose-300 font-semibold mb-1">CGEM subprocess failed</p>
+              <p className="text-rose-300 font-semibold mb-1">Simulation failed</p>
               <p className="text-surface-400">{apiErrorMessage(runCgemMutation.error)}</p>
             </div>
           )}
@@ -469,8 +492,7 @@ export const PredictionPage: React.FC = () => {
               <h3 className="text-lg font-semibold text-white mb-2">Ready to run</h3>
               <p className="text-surface-400 max-w-md mx-auto">
                 Click <strong>Predict</strong> for a fast surrogate result with
-                conformal PI + OOD flag, or <strong>Run authoritative CGEM</strong>
-                {' '}for a full Fortran-binary simulation with time-series.
+                available intervals and an OOD flag, or select an engine to simulate the time series.
               </p>
             </motion.div>
           )}
@@ -486,9 +508,8 @@ export const PredictionPage: React.FC = () => {
       >
         <AlertTriangle className="w-4 h-4 text-amber-400 mt-0.5 flex-shrink-0" />
         <p>
-          The surrogate emulator and OOD detector are validated against
-          <code className="text-surface-300"> cgem_synthetic_v1</code>, not
-          centrifuge subjects. See{' '}
+          The emulator uses <code className="text-surface-300">cgem_synthetic_v2</code>.
+          Calibration uses held-out maneuvers. Individual pilot risk remains unvalidated. See{' '}
           <a
             href="https://doi.org/10.21949/1524446"
             target="_blank"
@@ -497,7 +518,7 @@ export const PredictionPage: React.FC = () => {
           >
             Copeland & Whinnery (2023)
           </a>{' '}
-          for the validated CGEM Fortran model.
+          for the original Fortran model.
         </p>
       </motion.div>
     </div>
