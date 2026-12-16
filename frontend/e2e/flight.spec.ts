@@ -14,6 +14,7 @@ test("play, seek, cameras and setup use one lesson state", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await mockFlight(page);
+  await page.clock.install();
   await page.goto("/simulator");
   await expect(
     page.getByRole("heading", {
@@ -22,19 +23,40 @@ test("play, seek, cameras and setup use one lesson state", async ({ page }) => {
   ).toBeVisible();
   await expect(page.locator(".flight-scene")).toBeVisible();
   await expect(page.locator(".flight-scene-error")).toHaveCount(0);
-  await page.getByRole("button", { name: "Play lesson", exact: true }).click();
-  await expect
-    .poll(async () =>
-      Number(await page.locator(".flight-time strong").textContent()),
-    )
-    .toBeGreaterThan(0.2);
-  await page.getByRole("button", { name: "Pause lesson", exact: true }).click();
-  const t = await page.locator(".flight-time strong").textContent();
-  await page.getByRole("button", { name: "Cockpit", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: "Cockpit", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(".flight-time strong")).toHaveText(t!);
+  // Drive animation frames explicitly so a slow worker cannot finish the
+  // lesson between observing the timestamp and clicking Pause.
+  const beforePlayback = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(beforePlayback + 5_000);
+  const play = page.getByRole("button", { name: "Play lesson", exact: true });
+  const pause = page.getByRole("button", { name: "Pause lesson", exact: true });
+  const timestamp = page.locator(".flight-time strong");
+  const seconds = async () => Number(await timestamp.textContent());
+
+  await play.click();
+  await expect(pause).toBeVisible();
+  await page.clock.runFor(320);
+  await expect.poll(seconds).toBeGreaterThan(0.2);
+
+  await pause.click();
+  await expect(play).toBeVisible();
+  const held = await timestamp.innerText();
+  expect(Number(held)).toBeGreaterThan(0.2);
+  expect(Number(held)).toBeLessThan(turn.duration_s);
+  const cockpit = page.getByRole("button", { name: "Cockpit", exact: true });
+  await cockpit.click();
+  await expect(cockpit).toHaveAttribute("aria-pressed", "true");
+  await page.clock.runFor(1_000);
+  await expect(timestamp).toHaveText(held);
+
+  await play.click();
+  await expect(pause).toBeVisible();
+  await expect(timestamp).toHaveText(held);
+  await page.clock.runFor(320);
+  await expect.poll(seconds).toBeGreaterThan(Number(held) + 0.2);
+  expect(await seconds()).toBeLessThan(Number(held) + 0.36);
+  await pause.click();
+  await expect(play).toBeVisible();
+  await page.clock.resume();
   await page
     .getByRole("slider", { name: "Lesson time", exact: true })
     .press("End");
