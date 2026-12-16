@@ -10,6 +10,7 @@
  * paths. The page reports backend unavailability without inventing physiology.
  */
 
+import { useSearchParams } from 'react-router-dom';
 import React, { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -78,7 +79,11 @@ export const PredictionPage: React.FC = () => {
   const prefs = useUserPrefs();
   const preferredPilot = useMemo(() => pilotConfigFromPrefs(prefs), [prefs]);
   const [mode, setMode] = useState<SimulationMode>('fortran');
-  const [selectedProfileId, setSelectedProfileId] = useState('high_g_turn');
+  const [params] = useSearchParams();
+  const [selectedProfileId, setSelectedProfileId] = useState(() => {
+    const id = params.get('id');
+    return id && Object.hasOwn(AEROBATIC_PROFILES, id) ? id : 'high_g_turn';
+  });
   const [whoProfile, setWhoProfile] = useState<number | null>(preferredPilot.who_profile);
   const [countermeasures, setCountermeasures] = useState({
     ...DEFAULT_COUNTERMEASURES,

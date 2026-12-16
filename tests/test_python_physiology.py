@@ -275,6 +275,11 @@ def test_bad_summary(tmp_path: Path) -> None:
             _parse_centrifuge_output(path)
     path.write_text(header + "1234.000" * 10)
     assert _parse_centrifuge_output(path).time_to_gloc_s == 1234
+    path.write_bytes((header.replace("minLife", "min\r\n Life") + "1234.000" * 10).encode())
+    assert _parse_centrifuge_output(path).centrifuge_rows[0].min_life_s == 1234
+    path.write_text(header.replace("minLife", "min") + "1234.000" * 10)
+    with pytest.raises(ValueError, match="Missing"):
+        _parse_centrifuge_output(path)
 
 
 def test_gaps_and_incompatible_inputs_fail_closed() -> None:

@@ -1,6 +1,6 @@
 
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 
 import { MainLayout } from './components/layout';
 import {
@@ -14,8 +14,11 @@ import {
   AboutPage,
 } from './pages';
 
+// A static host need only serve index.html and the neighboring assets.
+const Router = import.meta.env.MODE === "embedded" ? HashRouter : BrowserRouter;
+
 const App: React.FC = () => (
-  <BrowserRouter>
+  <Router>
     <Routes>
       <Route element={<MainLayout />}>
         <Route path="/" element={<OverviewPage />} />
@@ -29,7 +32,7 @@ const App: React.FC = () => (
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
-  </BrowserRouter>
+  </Router>
 );
 
 export default App;

@@ -27,6 +27,20 @@ Open [Flight lab](http://127.0.0.1:5173/simulator), select **Vision demo** and p
 - **Prediction** and **Batch** also use a v2 emulator trained on simulated outcomes. See [validation and limits](../docs/models/physiology.md). Individual human tolerance requires independent validation.
 - **Analysis** shows archived v1 sensitivity indices and explains the catalog maneuvers. **About** lists the FAA reports and human studies that informed the interface.
 
+## Embedded flight lab
+
+The optional build serves the same React screens from a subdirectory alongside FastAPI. Install the Python dependencies as above and run the following commands from the repository root.
+
+```sh
+npm --prefix frontend ci
+npm --prefix frontend run build:embedded
+python -m uvicorn cgem_ext.api.lab:create_lab --factory --host 127.0.0.1 --port 8766
+```
+
+Wait for model initialization, then check [the host identifier](http://127.0.0.1:8766/lab/info) and [open the lab](http://127.0.0.1:8766/lab/#/simulator). A top-level window retains navigation. Inside a frame the host provides navigation. Use `/lab/#/` for Overview or append `simulator`, `prediction`, `dashboard`, `batch`, `analysis`, `settings` or `about`. Prediction, Dashboard and Analysis accept a catalog ID, for example [Hammerhead](http://127.0.0.1:8766/lab/#/prediction?id=hammerhead). An ID selects an exposure only. The host never needs to put a trace or pilot measurements in a URL.
+
+The embedded build defaults to its own origin and keeps separate preferences. The ordinary development server retains path routing. Use a trusted local host. Review the [aircraft asset notice](public/models/README.md) before distributing a build. Preserve the original file bytes when exporting profiles. The v2 training manifest checks SHA-256 before fitting and will reject a line-ending conversion.
+
 ## Development
 
 ```sh

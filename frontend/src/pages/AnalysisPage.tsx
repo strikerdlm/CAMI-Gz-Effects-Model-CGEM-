@@ -4,6 +4,7 @@
  * Detailed maneuver explanations, risk factors, and mitigation strategies.
  */
 
+import { useSearchParams } from 'react-router-dom';
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -58,7 +59,11 @@ const SectionHeader: React.FC<SectionHeaderProps> = ({
 );
 
 export const AnalysisPage: React.FC = () => {
-  const [selectedProfileId, setSelectedProfileId] = useState('high_g_turn');
+  const [params] = useSearchParams();
+  const [selectedProfileId, setSelectedProfileId] = useState(() => {
+    const id = params.get('id');
+    return id && Object.hasOwn(AEROBATIC_PROFILES, id) ? id : 'high_g_turn';
+  });
   const [expandedSections, setExpandedSections] = useState<Set<string>>(
     new Set(['description', 'effects'])
   );

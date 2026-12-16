@@ -1,0 +1,3 @@
+# The v2 manifest hashes original bytes, including seven legacy CRLF profiles.
+/Aerobatics_sample_inputs/*.txt -text
+/data/datasets/*.parquet binary
