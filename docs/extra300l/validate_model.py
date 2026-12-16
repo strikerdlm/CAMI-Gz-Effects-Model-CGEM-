@@ -24,7 +24,9 @@ def main():
         energy = 0.5 * mass * speed**2 + mass * G * height
         power = np.array(
             [
-                (f.forces_n.thrust * np.cos(np.deg2rad(f.alpha_deg)) - f.forces_n.drag) * v
+                # The projection of body-axis thrust onto velocity includes sideslip.
+                (f.forces_n.thrust * np.cos(np.deg2rad(f.alpha_deg))
+                 * np.cos(np.deg2rad(f.beta_deg)) - f.forces_n.drag) * v
                 for f, v in zip(frames, speed, strict=True)
             ]
         )

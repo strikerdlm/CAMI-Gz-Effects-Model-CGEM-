@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from cgem_ext.api.schemas import CGEMRunResponse, PilotConfigRequest
 
 Scenario = Literal[
-    "coordinated_turn", "loop", "aileron_roll", "immelmann", "split_s", "cuban_eight"
+    "coordinated_turn", "loop", "aileron_roll", "immelmann", "split_s", "cuban_eight", "push_over"
 ]
 
 
@@ -30,6 +30,7 @@ class Controls(BaseModel):
 
 
 class FlightForces(BaseModel):
+    side: float
     lift: float
     drag: float
     thrust: float
@@ -49,6 +50,10 @@ class FlightFrame(BaseModel):
     pitch_deg: float
     roll_deg: float
     alpha_deg: float
+    beta_deg: float
+    body_rates_rad_s: tuple[float, float, float]
+    moments_nm: tuple[float, float, float]
+    specific_force_body_mps2: tuple[float, float, float]
     gz: float
     phase: str
     controls: Controls

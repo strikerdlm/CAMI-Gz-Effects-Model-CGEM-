@@ -8,9 +8,9 @@ from pathlib import Path
 from typing import Literal
 
 import numpy as np
-from scipy.spatial.transform import Rotation
 
 from . import physics as p
+from . import rigid
 from .schemas import (
     AircraftInfo,
     Controls,
@@ -31,8 +31,11 @@ DEFAULT_IAS = dict(
     immelmann=180.0,
     split_s=120.0,
     cuban_eight=180.0,
+    push_over=130.0,
 )
 SOURCES = [
+    "https://britishaerobaticacademy.com/wp-content/uploads/2024/10/POH_EXTRA300L.pdf",
+    "https://www.aopa.org/news-and-media/all-news/2021/january/flight-training-magazine/ramp-appeal-extra-300l",
     "https://www.easa.europa.eu/en/downloads/7174/en",
     "https://www.manualslib.com/manual/1848391/Extra-300l.html",
     "https://data.ntsb.gov/Docket/Document/docBLOB?ID=16480049&FileExtension=pdf&FileName=Airplane+Information+Manual+Excerpts+Final+1-Rel.pdf",
@@ -41,14 +44,17 @@ ASSUMPTIONS = [
     "EASA A.362 Issue 09 (2026-08-05), Section C; source document SHA256 8c192c746413f4595f46339859a2243368b40c2b9810cf1b689b351126a66e18.",
     "NTSB-hosted manufacturer Information Manual excerpt; SHA256 7305f42a99460f29f452abb6e3bf5d549b12b7e6e79d7cdf4a59a752c5e8fad5. This manual is not kept current and is not an aircraft-specific approved POH.",
     "Above VA=158 KIAS the manual cautions against large or abrupt control inputs; the guided model uses bounded partial controls. VA is distinct from VNE=220 KIAS.",
-    "Educational guided point mass; no flight-test calibration, post-stall dynamics or aircraft certification.",
+    "Guided rigid body, six degrees of freedom; no flight-test calibration, post-stall dynamics or aircraft certification.",
     "NED world; forward/right/down body; xyzw quaternion maps body to NED; still-air ISA troposphere.",
     "IAS approximated by equivalent airspeed; instrument/position-error correction and compressibility are omitted.",
-    "Mass is fixed at solo 820 kg or dual 870 kg; no fuel burn, CG shift, inertia or gyroscopic propeller model.",
+    "Mass is fixed at solo 820 kg or dual 870 kg; fixed CG, no fuel burn or propeller precession. Shaft torque uses estimated RPM.",
     "Estimated: CL_alpha=5.2/rad, CD0=0.028, induced k=0.065, propeller efficiency=0.80; power density lapse exponent=0.85.",
     "CLmax derived separately from reported 55/57 KIAS idle, forward-CG stall anchors; symmetric negative lift assumed.",
-    "Estimated guidance/control response: G lag 0.30 s / 2.5 G/s; roll lag 0.20 s / 160 deg/s²; roll cap 100 deg/s; throttle lag 0.4 s.",
-    "Control deflections and RPM are bounded guidance proxies, not a measured linkage or engine governor model.",
+    "Estimated inertia at 820 kg: 780/1110/1680 kg m² diagonal, xz entry -46. Scaled linearly with mass.",
+    "Span 8 m, MAC 1.404 m, aileron/elevator/rudder travel ±30/25/30 deg. Estimated stability and control derivatives.",
+    "Rate feedback, actuator lag 35 ms, estimated slew 160/120/160 deg/s. Guided roll demand capped at 160 deg/s.",
+    "The 180-degree guidance target is ground track in still air. The heading card follows body heading, which may differ at incidence in a bank.",
+    "Initial 1 G body-normal trim, power limited. All subsequent loads arise from force and attitude integration.",
     "Powered vertical maneuvers use full power climbing and reduce power descending; trajectories are not forced to close.",
     "CGEM uses signed body-normal Gz only; longitudinal/lateral specific force and vestibular effects are not modelled.",
     "CGEM native periodic rows are at integer seconds minus 0.001 s (written before integration); event rows are milliseconds after integration. No synthetic physiology at t=0.",
@@ -113,6 +119,14 @@ def segments(scenario: str) -> list[Segment]:
         ],
         "immelmann": [pull("Half loop", 180), roll("Half roll", 180)],
         "split_s": [roll("Inverting roll", 180), pull("Descending half loop", 180)],
+        "push_over": [
+            Segment(
+                "Push-over",
+                "push",
+                2.8,
+                "A brief negative normal-load command illustrates headward blood displacement before recovery.",
+            )
+        ],
         "cuban_eight": [
             pull("First five-eighths loop", 225),
             roll("First downline half roll", 180),
@@ -125,8 +139,8 @@ def segments(scenario: str) -> list[Segment]:
 
 
 def frame(y: p.Vector, a: p.Aircraft, time: float, phase: str) -> FlightFrame:
-    s = p.evaluate(y, a)
-    quat = Rotation.from_matrix(s.body).as_quat()
+    s = rigid.evaluate(y, a)
+    quat = y[6:10]
     # Euler readouts only; never used for integration (including vertical flight).
     pitch = math.asin(float(np.clip(-s.body[2, 0], -1, 1)))
     heading = math.atan2(float(s.body[1, 0]), float(s.body[0, 0]))
@@ -146,16 +160,22 @@ def frame(y: p.Vector, a: p.Aircraft, time: float, phase: str) -> FlightFrame:
         pitch_deg=math.degrees(pitch),
         roll_deg=math.degrees(roll),
         alpha_deg=alpha_deg,
+        beta_deg=math.degrees(s.beta_rad),
+        body_rates_rad_s=tuple(y[10:13]),
+        moments_nm=tuple(s.moment),
+        specific_force_body_mps2=tuple(s.body.T @ (s.acceleration - p.GRAVITY)),
         gz=s.gz,
         phase=phase,
         controls=Controls(
-            aileron_deg=math.degrees(float(y[10])) / 100 * 30,
-            elevator_deg=-s.cl / a.cl_max * 25,
-            rudder_deg=0.0,
-            throttle=float(y[11]),
-            rpm=1000 + 1700 * float(y[11]),
+            aileron_deg=math.degrees(y[13]),
+            elevator_deg=math.degrees(y[14]),
+            rudder_deg=math.degrees(y[15]),
+            throttle=float(y[16]),
+            rpm=s.rpm,
         ),
-        forces_n=FlightForces(lift=s.lift, drag=s.drag, thrust=s.thrust, weight=a.mass_kg * p.G),
+        forces_n=FlightForces(
+            side=s.side, lift=s.lift, drag=s.drag, thrust=s.thrust, weight=a.mass_kg * p.G
+        ),
     )
 
 
@@ -165,7 +185,7 @@ def validate(req: FlightRequest) -> tuple[p.Aircraft, float]:
     if req.intensity_g > a.g_limit:
         raise ValueError(f"{req.loading} loading has a ±{a.g_limit:g} G structural limit.")
     lo, hi = (80.0, 158.0) if req.scenario in ("aileron_roll", "split_s") else (100.0, 190.0)
-    if req.scenario == "coordinated_turn":
+    if req.scenario in ("coordinated_turn", "push_over"):
         lo, hi = 80.0, 158.0
     if not lo <= ias <= hi:
         raise ValueError(
@@ -174,13 +194,23 @@ def validate(req: FlightRequest) -> tuple[p.Aircraft, float]:
     return a, ias
 
 
+def roll_command(remaining: float, rate: float) -> float:
+    """Account for the residual roll during rate-limited deceleration and lag."""
+    acceleration = math.radians(260)
+    tau = 0.13
+    knee = acceleration * tau
+    speed = max(0.0, rate)
+    coast = min(speed, knee) * tau + max(0.0, speed**2 - knee**2) / (2 * acceleration)
+    return min(math.radians(160), max(0.0, remaining - coast) * 9)
+
+
 def simulate(req: FlightRequest, dt: float = 0.01) -> FlightResponse:
     if dt not in (0.01, 0.005):
         raise ValueError(
             "Integration step must be 0.01 s (or 0.005 s for convergence verification)."
         )
     a, ias = validate(req)
-    y = p.initial_state(a, ias, req.altitude_ft)
+    y = rigid.initial_state(a, ias, req.altitude_ft)
     plan = segments(req.scenario)
     frames: list[FlightFrame] = []
     phases: list[Phase] = []
@@ -194,7 +224,8 @@ def simulate(req: FlightRequest, dt: float = 0.01) -> FlightResponse:
     for tick in range(round(120 / dt) + 1):
         t = tick * dt
         seg = plan[index]
-        s = p.evaluate(y, a)
+        s = rigid.evaluate(y, a)
+        spin = float(s.wind[:, 0] @ y[10:13])
         f = frame(y, a, t, seg.name)
         # Choose a continuous quaternion hemisphere for smooth interpolation.
         if previous_q is not None and np.dot(previous_q, f.quaternion) < 0:
@@ -202,7 +233,11 @@ def simulate(req: FlightRequest, dt: float = 0.01) -> FlightResponse:
         previous_q = f.quaternion
         frames.append(f)
         event = None
-        if not np.isfinite(y).all() or abs(s.alpha_rad) > math.radians(25):
+        if (
+            not np.isfinite(y).all()
+            or abs(s.alpha_rad) > math.radians(25)
+            or abs(s.beta_rad) > math.radians(15)
+        ):
             event = (
                 "model_envelope",
                 "Attitude/angle-of-attack exceeded the supported attached-flow model.",
@@ -221,10 +256,23 @@ def simulate(req: FlightRequest, dt: float = 0.01) -> FlightResponse:
             events.append(FlightEvent(time_s=t, kind=event[0], message=event[1]))
             break
         elapsed = t - started
-        done = elapsed >= seg.target if seg.mode in ("level", "recover") else progress >= seg.target
+        done = (
+            elapsed >= seg.target
+            if seg.mode in ("level", "recover", "push")
+            else progress >= seg.target
+        )
+        if seg.mode == "roll":
+            done = seg.target - progress < math.radians(0.3) and abs(spin) < math.radians(2)
+        if seg.mode == "turn":
+            done = seg.target - progress < math.radians(0.5)
         # Recovery is only complete when wings and flight path actually settle.
         if seg.mode == "recover":
-            done = elapsed >= seg.target and abs(float(s.forward[2])) < 0.07 and abs(f.roll_deg) < 4
+            done = (
+                elapsed >= seg.target
+                and abs(f.vertical_speed_fpm) < 60
+                and abs(f.roll_deg) < 1
+                and abs(spin) < math.radians(1)
+            )
         if done:
             phases.append(
                 Phase(name=seg.name, start_s=started, end_s=t, description=seg.description)
@@ -236,6 +284,16 @@ def simulate(req: FlightRequest, dt: float = 0.01) -> FlightResponse:
             seg = plan[index]
             started = t
             progress = 0.0
+            if seg.mode == "pull":
+                # Subtract the path angle already acquired under gravity while
+                # rolling. Do not assume a perfectly horizontal or 45° entry.
+                start = {
+                    "Descending half loop": math.pi,
+                    "Second three-quarter loop": -math.pi / 4,
+                    "Final pullout": -math.pi / 4,
+                }.get(seg.name, 0.0)
+                actual = math.atan2(-s.forward[2], s.down[2])
+                progress = math.remainder(actual - start, 2 * math.pi)
         speed = float(np.linalg.norm(y[3:6]))
         # Relative bank computed without Euler pitch singularities.
         bank = math.atan2(float(s.right[2]), float(s.down[2]))
@@ -249,35 +307,55 @@ def simulate(req: FlightRequest, dt: float = 0.01) -> FlightResponse:
                 n = req.intensity_g
             if seg.mode == "pitch_up":
                 n = 2.0
+            if seg.mode == "pull" and plan[index + 1].mode == "recover":
+                # Allow time to unload the aeroplane as the path nears level.
+                n = min(n, 1.0 + math.sqrt(max(0.0, 3.2 * (seg.target - progress) * speed / p.G)))
             n = min(n, max_n)
+        elif seg.mode == "push":
+            n = -min(3.0, req.intensity_g, max_n)
+            throttle = 0.15
         elif seg.mode == "roll":
             remaining = seg.target - progress
-            roll_rate = min(math.radians(100), max(0.0, remaining) * 5)
+            roll_rate = roll_command(remaining, spin)
             n = 0.15
             throttle = 0.5
-            # The asymptotic controller needs a physical settling tolerance.
-            if remaining < math.radians(0.3) and abs(y[10]) < math.radians(2):
-                progress = seg.target
         else:
-            desired_bank = math.acos(1 / req.intensity_g) if seg.mode == "turn" else 0.0
+            # Track the remaining course, leaving room to roll out before 180°.
+            # Target the attainable load at this speed rather than overbanking
+            # when the requested load exceeds the available lift.
+            limit = min(req.intensity_g, max_n)
+            desired_bank = 0.0
+            if seg.mode == "turn":
+                desired_bank = min(
+                    math.acos(1 / max(1, limit)),
+                    math.atan((seg.target - progress) * speed / (p.G * 1.55)),
+                )
             roll_rate = float(
                 np.clip((desired_bank - bank) * 3, -math.radians(70), math.radians(70))
             )
-            n = (math.cos(gamma) - speed * gamma / (p.G * 1.5)) / max(0.25, math.cos(bank))
-            n = float(np.clip(n, -min(1.5, max_n), min(req.intensity_g, max_n)))
-            throttle = float(np.clip(0.55 + (ias - f.ias_kts) * 0.045, 0.1, 1.0))
+            # Resolve wind-normal lift and the component of thrust at alpha.
+            # Anticipate the 0.30 s normal-load response during bank changes.
+            future = bank + 0.30 * spin
+            required = (math.cos(gamma) - speed * gamma / (p.G * 1.5)) / max(0.1, math.cos(future))
+            axial = (s.thrust * math.cos(s.alpha_rad) - s.drag) / (a.mass_kg * p.G)
+            n = required * math.cos(s.alpha_rad) - axial * math.sin(s.alpha_rad)
+            n = float(np.clip(n, -min(1.5, max_n), limit))
+            available = p.PROP_EFFICIENCY * a.power_w * (s.rho / p.RHO0) ** 0.85 / max(speed, 25)
+            trim = s.drag / (available * math.cos(s.alpha_rad))
+            throttle = float(np.clip(trim + (ias - f.ias_kts) * 0.045, 0.1, 1.0))
         command = np.array([n, roll_rate, throttle])
-        z = p.step(y, a, command, dt)
+        z = rigid.step(y, a, rigid.pilot(y, a, s, command), dt)
         if seg.mode in ("pull", "pitch_up"):
             # Signed path curvature about transported right; gravity is included.
-            sn = p.evaluate(z, a)
+            sn = rigid.evaluate(z, a)
             angle = math.atan2(
                 float(np.dot(np.cross(s.forward, sn.forward), s.right)),
                 float(np.dot(s.forward, sn.forward)),
             )
             progress += angle
         elif seg.mode == "roll":
-            progress += float((y[10] + z[10]) * 0.5 * dt)
+            next_spin = float(rigid.evaluate(z, a).wind[:, 0] @ z[10:13])
+            progress += (spin + next_spin) * 0.5 * dt
         elif seg.mode == "turn":
             heading_now = math.atan2(float(z[4]), float(z[3]))
             progress += (heading_now - heading_prev + math.pi) % (2 * math.pi) - math.pi
@@ -302,11 +380,13 @@ def simulate(req: FlightRequest, dt: float = 0.01) -> FlightResponse:
                 )
             )
     implementation_sha = hashlib.sha256(
-        Path(__file__).read_bytes() + Path(p.__file__).read_bytes()
+        Path(__file__).read_bytes()
+        + Path(p.__file__).read_bytes()
+        + Path(rigid.__file__).read_bytes()
     ).hexdigest()
     params = dict(
         implementation_sha256=implementation_sha,
-        model="extra300l-point-mass-1.0",
+        model=rigid.VERSION,
         dt=dt,
         loading=req.loading,
         cl_max=a.cl_max,
@@ -331,8 +411,8 @@ def simulate(req: FlightRequest, dt: float = 0.01) -> FlightResponse:
         events=events,
         aircraft=AircraftInfo(mass_kg=a.mass_kg, g_limit=a.g_limit),
         provenance=Provenance(
-            model_version="extra300l-point-mass-1.0",
-            flight_model="Guided force-integrated 3D point mass (estimated educational model)",
+            model_version=rigid.VERSION,
+            flight_model="6-DOF rigid body · estimated aerodynamic derivatives and inertia",
             source_urls=SOURCES,
             assumptions=ASSUMPTIONS,
             parameter_sha256=parameter_sha,
