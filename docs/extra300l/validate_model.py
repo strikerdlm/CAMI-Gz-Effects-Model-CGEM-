@@ -13,7 +13,19 @@ from cgem_ext.flight.simulator import DEFAULT_IAS, simulate
 
 def main():
     evidence = []
+    dual_evidence = []
     for scenario in DEFAULT_IAS:
+        dual = simulate(FlightRequest(scenario=scenario, loading="dual"))
+        dual_evidence.append({
+            "scenario": scenario,
+            "status": dual.status,
+            "duration_s": dual.duration_s,
+            "g_min": min(frame.gz for frame in dual.frames),
+            "g_max": max(frame.gz for frame in dual.frames),
+            "events": [event.model_dump(mode="json") for event in dual.events],
+            "model_version": dual.provenance.model_version,
+            "trace_sha256": dual.provenance.trace_sha256,
+        })
         req = FlightRequest(scenario=scenario)
         result = simulate(req)
         frames = result.frames
@@ -36,6 +48,7 @@ def main():
         evidence.append(
             dict(
                 scenario=scenario,
+                model_version=result.provenance.model_version,
                 status=result.status,
                 duration_s=result.duration_s,
                 altitude_min_ft=min(f.altitude_ft for f in frames),
@@ -69,6 +82,9 @@ def main():
             flush=True,
         )
     Path("docs/extra300l/validation.json").write_text(json.dumps(evidence, indent=2) + "\n")
+    Path("docs/extra300l/dual-validation.json").write_text(
+        json.dumps(dual_evidence, indent=2) + "\n"
+    )
 
 
 if __name__ == "__main__":

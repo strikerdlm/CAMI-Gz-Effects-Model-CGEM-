@@ -1,6 +1,6 @@
 # Extra 300L learning lab
 
-Open `/simulator` for six guided Extra 300L maneuvers with a shared aircraft, instrument and physiological timeline. Existing `/simulator?id=…` links open the catalog G-trace lessons; unsupported maneuvers do not generate aircraft motion from G alone.
+Open `/simulator` for seven guided Extra 300L maneuvers with a shared aircraft, instrument and physiological timeline. Existing `/simulator?id=…` links open the catalog G-trace lessons. Unsupported maneuvers do not generate aircraft motion from G alone.
 
 ## Run
 
@@ -11,6 +11,8 @@ python -m uvicorn cgem_ext.api.main:app --host 127.0.0.1 --port 8000
 ```
 
 The existing API startup also initializes its surrogate models. The guided simulation calls the additive `/simulate-flight` endpoint and runs the original CGEM directly. It does not use surrogate confidence intervals.
+
+The [flight model](../docs/extra-300l-6dof.md) integrates position, velocity, attitude and angular rates. Expand **6-DOF** for the body axes, surface deflections, sideslip, moments and specific forces. Compare **Push-over** with **Aileron roll** to see the difference between negative load and inverted attitude. Responses from older servers without these fields are marked as legacy flights.
 
 From `frontend/`:
 
@@ -57,7 +59,29 @@ The aircraft is the revision-03 Extra 300 asset from `strikerdlm/3d-physiology-w
 
 The viewport shows loading and failure states and redraws the current lesson time when the model becomes ready. A failed model load can be retried by reloading the page. Each viewport and exporter owns and disposes its geometry, materials and embedded textures, including assets arriving after navigation or cancellation.
 
-The instrument photographs show a Garmin TXi layout. The same Canvas renderer drives the panel's Three.js texture, the side instrument display and MP4 composition. It animates attitude, IAS/TAS, altitude, vertical speed, heading and signed G; photographed navigation routes, autopilot annunciations and fixed values are not copied into telemetry.
+**Cockpit → Pilot view** shows the forward view. Choose **Six-pack** for the primary instruments or **Full panel** for the N251EC analog panel and lower console. **Split** pairs a cockpit view with the aircraft. The separate electronic teaching display follows the same flight time. Playback and video use the same instrument renderer.
+
+| Instrument | Signal and behavior |
+|---|---|
+| Accelerometer | Signed body-normal Gz drives the live hand. Two drag pointers show the lowest and highest loads since the start of this run. A hand stops at its printed limit. The underlying sample retains its value. |
+| Airspeed | Indicated speed uses the photographed dial's uneven spacing. The flight model approximates IAS with equivalent airspeed from true speed and ISA density. |
+| Attitude | A gimballed blue and brown sphere follows pitch and bank behind a fixed aircraft reference. The idealized gyro can follow a complete roll. |
+| Altimeter | One revolution per 1,000, 10,000 and 100,000 ft. The pressure window shows inHg. The EFIS control accepts hPa. Pressure setting changes do not alter the trajectory. |
+| Directional gyro and compass | Both use simulated true heading. The compass drum reads in reverse order. Near the vertical, above 86° absolute pitch, heading holds its last value and an HDG flag appears. No magnetic variation, compass errors or drift are modeled. |
+| Turn coordinator | A quaternion increment gives body roll and yaw rates. The assumed 30° gyro cant admits roll during entry. A steady 3°/s yaw corresponds to the standard-rate mark, with an illustrative 0.32 s time constant. |
+| Inclinometer | The ball responds to lateral specific force relative to positive normal load, with illustrative damping. It is hidden at or below +0.1 Gz. Sideslip and lateral force come from the integrated body dynamics. |
+| Vertical speed | A 2.5 s first-order time constant gives about 95% response in 7.5 s. Compare the EFIS instantaneous value and the mechanical hand during entry and recovery. |
+| Stick and tachometer | The display uses modeled surface positions and estimated RPM. There is no measured linkage or propeller governor model. |
+
+The [FAA instrument handbook chapter](https://www.faa.gov/sites/faa.gov/files/10_phak_ch8.pdf) describes pitot-static instruments, gyro behavior, turn indications and conventional VSI response. The display dynamics are illustrative. They have not been measured on N251EC.
+
+The photographed panel includes navigation, engine, fuel, electrical and radio equipment. The simulation supplies no navigation receiver, manifold pressure, fuel flow, tank quantities, oil or electrical telemetry. Those faces stay blank, flagged or unindicated. The switches and radio controls are visual details. An empty instrument does not mean zero.
+
+## Cardiovascular comparison
+
+Flight lab shows experimental heart MAP, cerebral perfusion pressure and heart rate alongside FAA event cues. Only the native channel drives the vision mask. The research readout can be absent for unsupported inputs or before the first sample. **Compare this flight in Replay** transfers the submitted 100 Hz signed Gz trace, standard subject, effort and trace identifier in browser navigation state. It does not substitute a default lesson for a customized flight. For seven fixed solo flights, [browser replay](../docs/cgem-dynamic/reproducibility.md) can also draw the instruments without an API.
+
+## Electronic teaching display
 
 Heading refers to the simulation's true/local north; magnetic variation is not modeled. IAS is approximated by equivalent airspeed as described in the backend model notes.
 
@@ -69,7 +93,7 @@ The [TXi guide, Rev R, pp. 3-17 to 3-22](https://static.garmin.com/pumac/190-017
 
 Export video generates silent H.264 MP4 at 1920 × 1080 and 30 fps. Select all or part of the lesson. A frame's presentation timestamp is `i / 30`; its simulation time is `start + i × playbackRate / 30`. The end is exclusive, with the final video duration rounded up to a whole frame. The current camera mode, barometric setting and overlays are preserved; orbit uses the reference camera angle.
 
-The compositor includes the aircraft, live PFD, G trace, native CGEM sample values, phase description, subject/AGSM settings, model limitations and trace identifier. Export uses a separate scene so it cannot advance or corrupt the viewer's clock. It waits for local fonts and the aircraft model, then sends one image at a time to a dedicated encoding worker, awaiting acknowledgment for backpressure. Cancellation terminates the worker, including pending initialization or finalization, and releases the rendering resources. A browser with WebCodecs H.264 encoding at 1080p and OffscreenCanvas is required; unsupported browsers show a clear message. The completed MP4 is buffered locally before download, so long slow-motion exports use more memory.
+The compositor includes the aircraft, live PFD, G trace, native CGEM sample values, the separate CGEM-Dynamic readout when available, phase description, subject/AGSM settings, model limitations and trace identifier. Export uses a separate scene so it cannot advance or corrupt the viewer's clock. It waits for local fonts and the aircraft model, then sends one image at a time to a dedicated encoding worker, awaiting acknowledgment for backpressure. Cancellation terminates the worker, including pending initialization or finalization, and releases the rendering resources. A browser with WebCodecs H.264 encoding at 1080p and OffscreenCanvas is required; unsupported browsers show a clear message. The completed MP4 is buffered locally before download, so long slow-motion exports use more memory.
 
 To pair a clip with its simulation, select **Prepare a provenance receipt (JSON)** before rendering, then choose **Download receipt for last MP4**. MP4-only remains the default. Both payloads are prepared locally before the first download; the separate JSON click avoids browsers blocking automatic multiple downloads. If hashing is unavailable, turn the option off and render MP4 only. The receipt saves no subject inputs or local paths, and neither download uploads data.
 

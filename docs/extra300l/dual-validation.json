@@ -2,43 +2,71 @@
   {
     "scenario": "coordinated_turn",
     "status": "complete",
-    "duration_s": 14.43,
-    "g_max": 3.9999999962511166,
-    "events": []
+    "duration_s": 17.92,
+    "g_min": 0.9938042485251806,
+    "g_max": 3.982865059273907,
+    "events": [],
+    "model_version": "extra300l-6dof-1.0",
+    "trace_sha256": "d7c22cc21e85a148305e92d783da174013badefc1e92dbd1c08903a8ca9c1b56"
   },
   {
     "scenario": "loop",
     "status": "complete",
-    "duration_s": 25.85,
-    "g_max": 3.988101858360662,
-    "events": []
+    "duration_s": 26.2,
+    "g_min": 0.8106763404182115,
+    "g_max": 3.9083116190506297,
+    "events": [],
+    "model_version": "extra300l-6dof-1.0",
+    "trace_sha256": "aabb1cc7c47cbfe16738189805d11301c7bb64a68d01d2c0c93751971c0b2770"
   },
   {
     "scenario": "aileron_roll",
     "status": "complete",
-    "duration_s": 13.05,
-    "g_max": 1.9989408894626608,
-    "events": []
+    "duration_s": 12.54,
+    "g_min": 0.13976888667886966,
+    "g_max": 1.993401625732073,
+    "events": [],
+    "model_version": "extra300l-6dof-1.0",
+    "trace_sha256": "875430d31928c6404f8eb36ed3217b3ab59469b6a9300c8a99af0183ea88cff1"
   },
   {
     "scenario": "immelmann",
     "status": "complete",
-    "duration_s": 18.11,
-    "g_max": 3.906536320389038,
-    "events": []
+    "duration_s": 19.73,
+    "g_min": 0.1513130369350818,
+    "g_max": 3.9047922864807636,
+    "events": [],
+    "model_version": "extra300l-6dof-1.0",
+    "trace_sha256": "102fda9b942d336fd517585d2af11cf1237f8011085d0608c415c662501cd5f0"
   },
   {
     "scenario": "split_s",
     "status": "complete",
-    "duration_s": 17.43,
-    "g_max": 3.999999999946704,
-    "events": []
+    "duration_s": 16.91,
+    "g_min": 0.11978671189966067,
+    "g_max": 4.085365247393739,
+    "events": [],
+    "model_version": "extra300l-6dof-1.0",
+    "trace_sha256": "9446eb7969a4e413391887f53336e9f65e6926fb028eaa5a13dc3068ce1e09e6"
   },
   {
     "scenario": "cuban_eight",
     "status": "complete",
-    "duration_s": 37.92,
-    "g_max": 3.9768850645732945,
-    "events": []
+    "duration_s": 40.89,
+    "g_min": 0.15239517766590915,
+    "g_max": 3.9638525895736048,
+    "events": [],
+    "model_version": "extra300l-6dof-1.0",
+    "trace_sha256": "6fb4cec4dd47ce62d31c3caa375d8fa1ffcd87a332045f70b3647f667c11be9b"
+  },
+  {
+    "scenario": "push_over",
+    "status": "complete",
+    "duration_s": 15.29,
+    "g_min": -3.0586546985109755,
+    "g_max": 4.040746123888723,
+    "events": [],
+    "model_version": "extra300l-6dof-1.0",
+    "trace_sha256": "e6c850bda78835108fb5ef99b14b8a818f2112a59e775d2784331fb982c31ce3"
   }
 ]

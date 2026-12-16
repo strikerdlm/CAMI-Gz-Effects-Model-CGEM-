@@ -1,6 +1,7 @@
 [
   {
     "scenario": "coordinated_turn",
+    "model_version": "extra300l-6dof-1.0",
     "status": "complete",
     "duration_s": 17.96,
     "altitude_min_ft": 5995.759159921389,
@@ -29,6 +30,7 @@
   },
   {
     "scenario": "loop",
+    "model_version": "extra300l-6dof-1.0",
     "status": "complete",
     "duration_s": 26.47,
     "altitude_min_ft": 5620.300802233806,
@@ -57,6 +59,7 @@
   },
   {
     "scenario": "aileron_roll",
+    "model_version": "extra300l-6dof-1.0",
     "status": "complete",
     "duration_s": 12.55,
     "altitude_min_ft": 6000.0,
@@ -85,6 +88,7 @@
   },
   {
     "scenario": "immelmann",
+    "model_version": "extra300l-6dof-1.0",
     "status": "complete",
     "duration_s": 19.79,
     "altitude_min_ft": 5999.979944811884,
@@ -113,6 +117,7 @@
   },
   {
     "scenario": "split_s",
+    "model_version": "extra300l-6dof-1.0",
     "status": "complete",
     "duration_s": 16.92,
     "altitude_min_ft": 4621.92042784216,
@@ -141,6 +146,7 @@
   },
   {
     "scenario": "cuban_eight",
+    "model_version": "extra300l-6dof-1.0",
     "status": "complete",
     "duration_s": 41.33,
     "altitude_min_ft": 5864.784652153758,
@@ -169,6 +175,7 @@
   },
   {
     "scenario": "push_over",
+    "model_version": "extra300l-6dof-1.0",
     "status": "complete",
     "duration_s": 15.27,
     "altitude_min_ft": 4404.808931160944,

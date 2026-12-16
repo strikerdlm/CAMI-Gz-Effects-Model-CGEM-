@@ -1,5 +1,9 @@
 # G-Effects Model Manual
 
+## Cardiovascular replay and flight lab
+
+Start with [Replay](../docs/cgem-dynamic/reproducibility.md) to compare the browser FAA reference, CGEM-Dynamic and measured heart pressure on the same exposure. For adjustable flights, open the [Extra 300L lab](../frontend/FLIGHT_SIMULATOR.md). The [model card](../docs/cgem-dynamic/model-card.md) and [quantitative report](../docs/cgem-dynamic/validation-results.md) explain the failed early pressure criterion and the limits on interpretation. The experimental circulation runs separately from the original native engine and the historical HRV proposals below.
+
 ## Table of Contents
 
 1. [Overview](#overview)
