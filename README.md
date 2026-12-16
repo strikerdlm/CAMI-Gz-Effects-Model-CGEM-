@@ -1,4 +1,4 @@
-# CGEM — ML-Augmented CAMI G-Effects Model
+# CGEM — CAMI G-Effects Model and Python physiology
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey)](https://en.wikipedia.org/wiki/Cross-platform)
@@ -12,19 +12,35 @@ Developed by **Dr. Diego Malpica** (Direction of Aerospace Medicine, Colombian A
 
 ---
 
+## Python physiology and validation
+
+**Release 0.2.0** adds a standalone reference calculation and a separately versioned research engine. Open **Prediction → Physiology engine** to choose native Fortran, Python reference or an experimental 5 s delay cap. Only the native executable runs the internal centrifuge controller. These are research simulations. Individual pilot risk remains unvalidated.
+
+```python
+from cgem_ext.physiology import Research, simulate_profile
+
+reference = simulate_profile("outside_inside_vert8")
+print(reference.transitions)
+experimental = simulate_profile("outside_inside_vert8", research=Research(delay="capped"))
+```
+
+All **1,944 external-profile replays** matched the shipped Linux executable's printed event clocks and counters. The maximum absolute error across eight numeric fields was ≤0.0005 over 26,441 rows. The executable signaled IEEE_DENORMAL in every run. The checks cover emitted records only. See the [physiology guide](docs/models/physiology.md), [parity results](docs/validation/python_parity.json) and [held-out benchmarks](docs/validation/exposure_benchmark.json).
+
+**Migration.** Seven original profiles contain signed rates in G/s. Loading them as rates changes their exposures and event times. The other 65 use held G levels. V2 keeps 1,944 native rows for replay and 1,728 distinct cases for fitting and testing. Entire maneuvers stay together. In 264 held-out simulations, the full waveform descriptors reduced conditional G-LOC timing error from 1.764 to 0.476 s compared with the inline summaries on 12 positives. Blackout occurrence error increased slightly. Blackout and G-LOC timing intervals are unavailable with the present calibration sample.
+
 ## Explore the flight lab
 
 Open **Flight lab → Vision demo** for a half-speed steep turn with an external view and a cockpit view on the same clock. Select any modeled loss or return of function to inspect its exact native sample. The visual shading is an illustration. The aircraft follows a guided point-mass simulation with estimated coefficients. See the [flight lab guide](frontend/FLIGHT_SIMULATOR.md) for controls, evidence and limits.
 
 [![Extra 300L in the CGEM flight lab](frontend/public/steep-turn.webp)](frontend/public/steep-turn.webm)
 
-## Synthetic emulator benchmarks
+## Historical v1 emulator benchmarks
 
 The metrics below were produced from `cgem_synthetic_v1` (3,240 rows × 60 columns; 72 aerobatic, military, and extreme-post-stall maneuvers; master seed 42). Reproduction checks are implemented in `tests/`.
 
 **Interpretation.** The original row split includes all 72 maneuvers in each partition. In the custom arm, 250 of 283 test rows share effective inputs with training. The external-profile code reads the historical G-tolerance multiplier but leaves the native output unchanged. The [overlap audit](docs/models/emulator_card.md#repeated-custom-inputs) and the [held-out maneuver analysis](docs/models/interval_calibration_audit.md) quantify this limitation. These results describe emulation of synthetic CGEM outputs. Individual human prediction and operational use require separate validation.
 
-**Data correction.** New runs use the FAA ordering of peripheral and central vision flows. For the frozen v1 Parquet, see the [eight affected columns and replay check](docs/data/datasheet.md#interpreting-retinal-flow-and-time). All five targets matched across the 3,240-row replay.
+**Data correction.** New runs use the FAA ordering of peripheral and central vision flows. For the frozen v1 Parquet, see the [eight affected columns and replay check](docs/data/datasheet.md#interpreting-retinal-flow-and-time). All five targets matched across the historical 3,240-row replay at commit `4192faa0`. Use that revision to reproduce these tables.
 
 ### Surrogate emulator
 
@@ -120,12 +136,15 @@ cgem-ext/
 ├── cgem_wrapper.py             # Subprocess wrapper; public API preserved
 │
 ├── cgem_ext/
+│   ├── exposure.py             # Canonical requested waveform
+│   ├── physiology/             # Reference, experiments and pilot evaluation
 │   ├── data/
 │   │   ├── generate_dataset.py # Parallelized CGEM runner → parquet
-│   │   └── splits.py           # Stratified 70/15/15 + LOGO splitter
+│   │   └── splits.py           # Maneuver grouping and historical splits
 │   ├── ood/
-│   │   ├── features.py         # Frozen 17-d feature space (contract)
-│   │   ├── mahalanobis.py      # MinCovDet + χ²(df, 0.95) threshold
+│   │   ├── features.py         # 28 named / 15 inline features, 17 for v1
+│   │   ├── mahalanobis.py      # Historical MinCovDet detector
+│   │   ├── exposure.py         # V2 standardized shrinkage covariance
 │   │   ├── conformal.py        # Split-conformal abstention layer
 │   │   └── baseline.py         # IsolationForest baseline
 │   ├── surrogate/
@@ -142,13 +161,13 @@ cgem-ext/
 │       ├── schemas.py          # Pydantic v2 wire contract (preserves
 │       │                       #   pulse-sim CGEMRun JSON shape)
 │       ├── state.py            # Lifespan-managed AppState model store
-│       ├── main.py             # FastAPI app: 7 endpoints
+│       ├── main.py             # FastAPI application
 │       └── Dockerfile          # python:3.12-slim + cgem binary baked in
 │
 ├── frontend/                   # Vite 7 · React 19 · TS 5.9 · ECharts 5.6
 ├── legacy/streamlit/           # Deprecated Streamlit demos (still run)
 ├── data/
-│   ├── datasets/               # cgem_synthetic_v1.parquet + sidecar
+│   ├── datasets/               # Frozen v1 and v2 tables with manifests
 │   └── results/sensitivity/    # Sobol + Morris CSVs + manifest
 ├── scripts/                    # run_sensitivity.py · export_openapi.py
 ├── tests/                      # Contract, model, API, and integration tests
@@ -158,7 +177,7 @@ cgem-ext/
     └── data/                   # Datasheet (Gebru et al. 2018)
 ```
 
-The validated FAA Fortran binary is invoked unchanged through `cgem_wrapper.run_cgem_for_profile`, **and** the FastAPI `/run-cgem` response mirrors the v2.2.0 `CGEMRun` JSON shape that pulse-sim's `cgem_bridge.load_cgem_json` consumes. Both contracts are enforced by regression tests in `tests/test_contract.py` and `tests/test_api.py` on every push.
+The original FAA Fortran binary is invoked unchanged through `cgem_wrapper.run_cgem_for_profile`, **and** the FastAPI `/run-cgem` response mirrors the v2.2.0 `CGEMRun` JSON shape that pulse-sim's `cgem_bridge.load_cgem_json` consumes. Both contracts are enforced by regression tests in `tests/test_contract.py` and `tests/test_api.py` on every push.
 
 ---
 
@@ -194,7 +213,7 @@ If you already use a Conda environment, activate it instead of creating `.venv`,
 python -m uvicorn cgem_ext.api.main:app --host 127.0.0.1 --port 8000
 ```
 
-The first start fits the OOD detector, five surrogates, and conformal layers. Do not open the predictor until Uvicorn prints:
+Startup fits separate named and inline estimators with their OOD and calibration layers. Wait for Uvicorn startup to finish.
 
 ```text
 Application startup complete.
@@ -235,7 +254,7 @@ In a second terminal, activate the environment, then run `cd frontend && npm ins
 
 ### API service
 
-The API exposes the surrogate, OOD detector, conformal CIs, sensitivity rankings, and authoritative Fortran subprocess behind seven endpoints.
+The API exposes both physiology implementations, the emulator, OOD diagnostics, available prediction intervals and historical sensitivity estimates.
 
 - API root: [http://127.0.0.1:8000](http://127.0.0.1:8000)
 - Interactive API documentation: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
@@ -246,19 +265,20 @@ The API exposes the surrogate, OOD detector, conformal CIs, sensitivity rankings
 | `/`                       | GET  | Landing payload |
 | `/healthz`                | GET  | Liveness probe |
 | `/version`                | GET  | Package version + binary SHA-256 + dataset metadata |
-| `/sensitivity/{target}`   | GET  | Precomputed Sobol indices for one target |
+| `/sensitivity/{target}`   | GET  | Archived v1 Sobol indices for one target |
 | `/predict`                | POST | One-row prediction (surrogate + conformal prediction interval + OOD flag) |
 | `/sweep`                  | POST | Batched predictions (1..10,000 rows) |
 | `/simulate-flight`        | POST | Guided Extra 300L flight frames and original CGEM response to signed axial load |
-| `/run-cgem`               | POST | Authoritative Fortran subprocess; returns the v2.2.0 pulse-sim `CGEMRun` JSON shape verbatim |
+| `/run-cgem`               | POST | Native Fortran subprocess preserving the v2.2.0 pulse-sim JSON format |
+| `/simulate-python`        | POST | Python external reference or opt-in research simulation with all transitions |
 
 A frozen OpenAPI spec is committed at [`docs/api/openapi.json`](docs/api/openapi.json) for frontend codegen.
 
 ### Docker
 
 ```bash
-docker build -f cgem_ext/api/Dockerfile -t cgem-ext-api:0.1.0 .
-docker run --rm -p 8000:8000 cgem-ext-api:0.1.0
+docker build -f cgem_ext/api/Dockerfile -t cgem-ext-api:0.2.0 .
+docker run --rm -p 8000:8000 cgem-ext-api:0.2.0
 # Single-stage python:3.12-slim image with libgfortran5, the cgem binary,
 # the canonical dataset, and the precomputed sensitivity CSVs baked in.
 # Healthcheck on /healthz with a 90 s start grace.
@@ -284,11 +304,11 @@ npm run dev
 4. Make sure port 8000 is not occupied by a stale process: `Get-NetTCPConnection -LocalPort 8000 -State Listen` in PowerShell.
 5. Start Uvicorn with `python -m uvicorn ...` so it uses the same environment where the project dependencies were installed.
 
-The Sobol CSV is committed at `data/results/sensitivity/sobol_first_total.csv`, so the Global Sensitivity panel works as soon as the API is ready. To deliberately regenerate Sobol and Morris results, run `python -m scripts.run_sensitivity` from the repository root and restart the API afterward.
+The historical v1 Sobol CSV is committed at `data/results/sensitivity/sobol_first_total.csv`, so the Global Sensitivity panel works as soon as the API is ready. To deliberately regenerate Sobol and Morris results, run `python -m scripts.run_sensitivity` from the repository root and restart the API afterward.
 
 Frontend features:
 
-- **Prediction page** — surrogate `/predict` (~50 ms) with per-target interval calibration labels + OOD banner, plus authoritative `/run-cgem` (~3 s) for full Fortran time-series.
+- **Prediction** offers the v2 surrogate, the original executable and two Python modes. The selected engine and the experimental settings appear with the results.
 
 See the [interval calibration audit](docs/models/interval_calibration_audit.md) for API fields, finite-score eligibility and synthetic held-out-maneuver results.
 - **Batch page** — a single `POST /sweep` over all 72 maneuvers; sortable table with per-row OOD score and event probability.
@@ -308,6 +328,7 @@ streamlit run legacy/streamlit/enhanced_app.py
 ### Standard use
 
 ```python
+import shutil
 from cgem_wrapper import run_cgem_for_profile, PilotConfig
 
 cfg = PilotConfig(
@@ -315,24 +336,25 @@ cfg = PilotConfig(
     gsuit_max_psi=5.0,
     gsuit_coverage_fraction=0.35,
     agsm_effectiveness=0.5,
-    dehydration_level=0.3,
     seat_tilt_deg=10.0,
 )
 
-result, _ = run_cgem_for_profile("hammerhead", config=cfg)
-print(result.time_to_greyout_s, result.time_to_blackout_s, result.time_to_gloc_s)
+result, run_dir = run_cgem_for_profile("hammerhead", config=cfg)
+try:
+    print(result.time_to_greyout_s, result.time_to_blackout_s, result.time_to_gloc_s)
+finally:
+    shutil.rmtree(run_dir)
 ```
 
 ### ML surrogate (fast prediction + uncertainty)
 
 ```python
 import pandas as pd
-from cgem_ext.data.splits import stratified_split
+from cgem_ext.data.splits import effective_grid, split_by_maneuver
 from cgem_ext.surrogate import XGBSurrogate, TwoStageXGBSurrogate, MondrianSplitConformal
 
-df   = pd.read_parquet("data/datasets/cgem_synthetic_v1.parquet")
-sp   = stratified_split(df, seed=42)
-train_df, val_df, test_df = sp.apply(df)
+df = effective_grid(pd.read_parquet("data/datasets/cgem_synthetic_v2.parquet"))
+train_df, val_df, test_df = (df.iloc[i] for i in split_by_maneuver(df, seed=42))
 
 # Continuous target
 xgb = XGBSurrogate("hlap_min").fit(train_df)
@@ -341,21 +363,21 @@ cp  = MondrianSplitConformal(alpha=0.05).fit(
     cal_targets=val_df["hlap_min"],
     cal_strata=val_df["maneuver_category"],
 )
-lo, hi = cp.predict_interval(xgb.predict(test_df), test_df["maneuver_category"])
+lo, hi = cp.predict_interval(test_predictions=xgb.predict(test_df), test_strata=test_df["maneuver_category"])
 
 # Censored time target — classifier + conditional regressor
 two = TwoStageXGBSurrogate("time_to_gloc_s").fit(train_df)
 p_event  = two.predict_event_probability(test_df)   # P(G-LOC occurs)
 t_cond   = two.predict(test_df)                      # E[t | G-LOC occurs]
-t_expect = two.predict_expected_time(test_df)        # P(event) × E[t | event]
 ```
 
 ### OOD detection
 
 ```python
-from cgem_ext.ood import MahalanobisOOD, ConformalAbstention
+from cgem_ext.ood import ConformalAbstention
+from cgem_ext.ood.exposure import ExposureOOD
 
-ood = MahalanobisOOD().fit(train_df)
+ood = ExposureOOD().fit(train_df)
 abstain = ConformalAbstention(alpha=0.05).calibrate(ood.score(val_df))
 in_envelope = abstain.is_in_envelope(ood.score(test_df))   # True → in-distribution
 ```
@@ -377,19 +399,15 @@ with httpx.Client(base_url="http://localhost:8000") as c:
     out = r.json()
     print("OOD:", out["ood"], "score:", round(out["ood_score"], 1))
     for t in out["targets"]:
-        if t["censored"]:
-            print(f"{t['target']:22s} P(event)={t['event_probability']:.3f} "
-                  f"E[t|ev]={t['point']:.2f}s CI=[{t['lo']:.2f}, {t['hi']:.2f}]s")
-        else:
-            print(f"{t['target']:22s} {t['point']:.3f} ± "
-                  f"({t['lo']:.3f}, {t['hi']:.3f})")
+        interval = (t["lo"], t["hi"]) if t["lo"] is not None else "unavailable"
+        print(t["target"], t["point"], t["event_probability"], interval)
 ```
 
 ---
 
 ## Maneuver Library
 
-72 registered profiles across four categories, curated from Aresti/IAC catalogues, fighter-doctrine BFM manuals, and post-stall literature. The full catalogue with metadata (peak ±Gz, onset rate, hemodynamic concern, source citation) lives in `maneuvers_catalog.py`.
+72 registered profiles across five categories, curated from Aresti/IAC catalogues, fighter-doctrine BFM manuals, and post-stall literature. Nominal descriptions live in `maneuvers_catalog.py`. Use the [versioned manifest](data/datasets/cgem_synthetic_v2.meta.json) and `cgem_ext.exposure` for quantitative work.
 
 | Category | Count | Representative maneuvers |
 |---|---|---|
@@ -413,12 +431,12 @@ Available `--configs`: `no_countermeasures`, `gsuit_only`, `agsm_only`, `full_co
 
 **Model caveats for high-onset maneuvers**
 
-- CGEM is validated through ~10 G/s onset (Copeland & Whinnery 2023). Snap rolls, Cobra-class spikes, and Lomcovák tumbles encode 30–60 G/s; behaviour above the validation ceiling is extrapolated and should be interpreted with caution.
+- The synthetic 1 ms steps can produce extreme numerical rates. They are encoding artifacts. Avoid interpreting these transitions as measured rates or evidence of tolerance.
 - CGEM models ±Gz only. Lateral (Gy) and longitudinal (Gx) loads from flat spins and tumbling maneuvers are not represented; the +Gz time series understates physiological stress for those cases.
 
 ---
 
-## Global Sensitivity Analysis
+## Historical v1 global sensitivity analysis
 
 SALib Sobol + Morris screening driven by the surrogate (102,000 evaluations, ~38 s).
 
@@ -434,9 +452,9 @@ In this surrogate sensitivity experiment the dehydration input accounts for near
 
 ## Reproducibility
 
-- **Fortran core**: deterministic for a given `gloc_inp.dat` and EGP profile; SHA-256 of the binary logged in `data/datasets/cgem_synthetic_v1.meta.json`.
-- **Dataset**: `cgem_synthetic_v1.parquet` — 3,240 rows, master seed 42, per-row seeds derived deterministically; the file hash is recorded in the metadata sidecar.
-- **Splits**: `cgem_ext.data.splits.stratified_split(df, seed=42)` — deterministic stratified train, validation, and test partitions with no test-set leakage.
+- **Fortran reference** and original inputs are pinned in the [validation record](docs/validation/python_parity.json) and [v2 manifest](data/datasets/cgem_synthetic_v2.meta.json).
+- **Datasets** include the original v1 table and v2 replay. The generator defaults to v2 and protects v1 against overwrite.
+- **Splits** use `effective_grid` followed by `split_by_maneuver` with seed 42. The historical v1 row split remains available for reproduction.
 - **CI**: GitHub Actions matrix (Python 3.10/3.11/3.12) — `pytest`, `ruff`, `mypy`, plus a dedicated `pulse-sim-contract` job on every push.
 
 ---

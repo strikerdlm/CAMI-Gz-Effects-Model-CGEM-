@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactECharts from 'echarts-for-react';
 import type { EChartsOption } from 'echarts';
 import type { Maneuver } from '../../data/maneuvers';
-import { flightTimeSeconds } from '../../data/maneuvers';
+import { buildTimeSeries } from '../../utils/calculations';
 
 interface ConformalAnnotation {
   median_s: number;
@@ -38,8 +38,7 @@ export const GTracePlayer: React.FC<GTracePlayerProps> = ({
   height = 320,
   onTimeChange,
 }) => {
-  const times = useMemo(() => flightTimeSeconds(maneuver), [maneuver]);
-  const gs = useMemo(() => maneuver.samples.map((s) => s.nz), [maneuver]);
+  const { times, gValues: gs } = useMemo(() => buildTimeSeries(maneuver.samples), [maneuver]);
   const duration = times.length > 0 ? times[times.length - 1] : 0;
 
   // Track maneuver-id in state so we can reset the playhead synchronously

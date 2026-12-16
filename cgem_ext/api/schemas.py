@@ -61,8 +61,8 @@ class PilotConfigRequest(BaseModel):
     )
     g_tolerance_multiplier: float = Field(
         default=1.0, ge=0.5, le=2.0,
-        description="Legacy surrogate feature. The native external-profile "
-                    "calculation leaves this multiplier inactive.",
+        description="Retained for compatibility. The v2 emulator and external-profile "
+                    "calculation leave this multiplier inactive.",
     )
     dehydration_level: float = Field(default=0.0, ge=0.0, le=1.0)
     countermeasures_label: Literal["none", "agsm", "suit_agsm"] = Field(
@@ -148,11 +148,8 @@ class TargetPrediction(BaseModel):
         event_probability — P(event=1) from the classifier stage
         expected_time_s   — P(event) × E[time | event=1] (convenience)
 
-    The point + lo/hi pair is therefore *always* on the same scale,
-    which simplifies the frontend rendering. Frontends that want the
-    expected-time scalar use `expected_time_s`; frontends that want
-    to display a probability badge alongside the conditional time use
-    `event_probability`.
+    expected_time_s is a legacy probability-weighted product. Interpret onset
+    conditionally on an event, together with the separate occurrence score.
     """
 
     target: str
@@ -276,7 +273,9 @@ class SobolFeatureIndex(BaseModel):
 
 
 class SensitivityResponse(BaseModel):
-    """Sobol indices for one target, loaded from the committed CSV."""
+    """Archived v1 surrogate indices. No inference about v2 sensitivity."""
+
+    dataset: Literal["cgem_synthetic_v1"] = "cgem_synthetic_v1"
 
     target: str
     censored: bool

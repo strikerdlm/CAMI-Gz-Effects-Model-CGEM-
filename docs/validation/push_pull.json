@@ -1,0 +1,50 @@
+[
+  {
+    "plateau_s": 1,
+    "native_periodic_s": 1.999,
+    "python_reference_dense_s": 1.646,
+    "research_cumulative_dense_s": 1.646,
+    "research_capped_dense_s": 1.646,
+    "research_recovering_tau_4s_dense_s": 1.192
+  },
+  {
+    "plateau_s": 3,
+    "native_periodic_s": 3.999,
+    "python_reference_dense_s": 3.646,
+    "research_cumulative_dense_s": 3.646,
+    "research_capped_dense_s": 3.646,
+    "research_recovering_tau_4s_dense_s": 2.094
+  },
+  {
+    "plateau_s": 5,
+    "native_periodic_s": 5.999,
+    "python_reference_dense_s": 5.646,
+    "research_cumulative_dense_s": 5.646,
+    "research_capped_dense_s": 5.145,
+    "research_recovering_tau_4s_dense_s": 2.746
+  },
+  {
+    "plateau_s": 7,
+    "native_periodic_s": 7.999,
+    "python_reference_dense_s": 7.646,
+    "research_cumulative_dense_s": 7.646,
+    "research_capped_dense_s": 5.145,
+    "research_recovering_tau_4s_dense_s": 3.262
+  },
+  {
+    "plateau_s": 10,
+    "native_periodic_s": 10.999,
+    "python_reference_dense_s": 10.646,
+    "research_cumulative_dense_s": 10.646,
+    "research_capped_dense_s": 5.145,
+    "research_recovering_tau_4s_dense_s": 3.882
+  },
+  {
+    "plateau_s": 12,
+    "native_periodic_s": 12.999,
+    "python_reference_dense_s": 12.646,
+    "research_cumulative_dense_s": 12.646,
+    "research_capped_dense_s": 5.145,
+    "research_recovering_tau_4s_dense_s": 4.227
+  }
+]

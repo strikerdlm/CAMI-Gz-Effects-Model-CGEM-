@@ -112,12 +112,17 @@ export interface CGEMRunData {
   Blackout: number[];
 }
 
+export type SimulationMode = 'fortran' | 'reference' | 'capped';
+
 export interface RunCGEMRequest {
+  mode?: SimulationMode;
   maneuver: string;
   pilot: PilotConfigRequest;
 }
 
 export interface CGEMRunResponse {
+  engine?: string;
+  min_reserve_1ms_s?: number;
   maneuver: string;
   pilot_profile: string;
   duration_s: number;
@@ -138,6 +143,7 @@ export interface SobolFeatureIndex {
 }
 
 export interface SensitivityResponse {
+  dataset?: 'cgem_synthetic_v1';
   target: string;
   censored: boolean;
   fixed_who_profile: string;

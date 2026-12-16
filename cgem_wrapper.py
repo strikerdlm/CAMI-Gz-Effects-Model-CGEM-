@@ -10,7 +10,7 @@ from pathlib import Path
 import sys
 from typing import Dict, List, Optional, Tuple
 
-from aerobatic_profiles import Sample, load_profile
+from aerobatic_profiles import Sample, load_profile, to_ramps
 
 
 BASE_GLOC_INP = Path(__file__).resolve().parent / "gloc_inp.dat"
@@ -59,6 +59,22 @@ def _resolve_cgem_executable() -> Path:
     raise FileNotFoundError(f"CGEM executable not found. Checked: {checked}")
 
 
+@dataclass(frozen=True)
+class CentrifugeRow:
+    """One CGEM 10F8.3 record. Recovery excludes the programmed hold."""
+
+    time_to_gloc_s: float
+    recovery_after_hold_s: float
+    time_to_greyout_s: float
+    time_to_blackout_s: float
+    return_rate_g_per_s: float
+    g_at_recovery: float
+    g_at_gloc: float
+    g_at_blackout: float
+    g_at_greyout: float
+    min_life_s: float
+
+
 @dataclass
 class CGEMResult:
     time_to_greyout_s: Optional[float]
@@ -89,6 +105,8 @@ class CGEMResult:
     # Time integrated by custom(), including the catalog's 1 ms steps.
     # This can extend beyond the final emitted sample (last_time_s).
     duration_s: Optional[float] = None
+    centrifuge_rows: tuple[CentrifugeRow, ...] = ()
+    native_stderr: str = ""
 
 
 @dataclass(frozen=True)
@@ -139,29 +157,7 @@ class PilotConfig:
         return str(sorted(d.items()))
 
 def _profile_to_egp_lines(samples: List[Sample], g0: float = 1.0) -> List[Tuple[float, int]]:
-    """Convert Nz/duration_ms samples to CGEM EGP entries (dgdt[G/s], ms).
-
-    Strategy: step instantly (1 ms) to requested Nz from current G using a high
-    dgdt, then hold with dgdt=0 for the duration. CGEM integrates per-ms:
-    G = G + dgdt * 0.001.
-    """
-    egp: List[Tuple[float, int]] = []
-    current_g = g0
-
-    for s in samples:
-        target_g = float(s.nz)
-        duration_ms = int(s.duration_ms)
-        if duration_ms <= 0:
-            continue
-        # Ramp to target in 1 ms if needed
-        delta = target_g - current_g
-        if abs(delta) > 1e-9:
-            egp.append((delta * 1000.0, 1))  # 1 ms step
-            current_g = target_g
-        # Hold
-        egp.append((0.0, duration_ms))
-
-    return egp
+    return to_ramps(samples, g0)
 
 
 def _write_egp_file(egp_lines: List[Tuple[float, int]], path: Path) -> None:
@@ -396,9 +392,9 @@ def _extract_numeric(line: str, default: float = 0.0) -> float:
         return default
 
 
-def _run_cgem(temp_dir: Path) -> None:
+def _run_cgem(temp_dir: Path) -> str:
     exe_path = _resolve_cgem_executable()
-    subprocess.run(
+    process = subprocess.run(
         [str(exe_path)],
         cwd=str(temp_dir),
         check=True,
@@ -406,6 +402,7 @@ def _run_cgem(temp_dir: Path) -> None:
         stderr=subprocess.PIPE,
         timeout=CGEM_SUBPROCESS_TIMEOUT_S,
     )
+    return process.stderr.decode("utf-8", errors="replace").strip()
 
 
 def _parse_cgem_output(out_path: Path, *, duration_s: Optional[float] = None) -> CGEMResult:
@@ -531,17 +528,47 @@ def run_cgem_for_profile(profile_id: str, config: Optional[PilotConfig] = None) 
         _prepare_gloc_inp(temp_dir, egp_name="input.egp", out_name="output.out", config=config)
 
         # Run CGEM
-        _run_cgem(temp_dir)
+        diagnostics = _run_cgem(temp_dir)
 
         # Parse output
         out_path = temp_dir / "output.out"
         duration_s = sum(ms for _, ms in egp_lines) / 1000
         result = _parse_cgem_output(out_path, duration_s=duration_s)
+        result.native_stderr = diagnostics
         return result, temp_dir
     except Exception:
         # On failure, clean the temp dir and re-raise
         shutil.rmtree(temp_dir, ignore_errors=True)
         raise
+
+
+def _parse_centrifuge_output(path: Path) -> CGEMResult:
+    """Read the native internal-mode summary, including adjacent full fields."""
+    if path.stat().st_size > 8_000_000:
+        raise ValueError("CGEM centrifuge output too large")
+    rows = []
+    in_table = False
+    for line in path.read_text().splitlines():
+        if not in_table:
+            in_table = line.split() == "T-GLOC T-RECON T-GREY T-BLACK dGz/dt Gz@C Gz@U Gz@B Gz@G minLife".split()
+            continue
+        if not line.strip():
+            continue
+        if len(line.rstrip()) != 80:
+            raise ValueError("Malformed CGEM centrifuge record width")
+        values = [float(line[i:i + 8]) for i in range(0, 80, 8)]
+        if not all(map(math.isfinite, values)):
+            raise ValueError("Non-finite CGEM centrifuge measurement")
+        rows.append(CentrifugeRow(*values))
+    if not rows:
+        raise ValueError("Missing CGEM centrifuge summary")
+    row = rows[0] if len(rows) == 1 else None
+    return CGEMResult(
+        time_to_greyout_s=row.time_to_greyout_s if row else None,
+        time_to_blackout_s=row.time_to_blackout_s if row else None,
+        time_to_gloc_s=row.time_to_gloc_s if row else None,
+        centrifuge_rows=tuple(rows),
+    )
 
 
 def run_cgem_centrifuge(
@@ -556,6 +583,14 @@ def run_cgem_centrifuge(
 
     Returns: (CGEMResult, temp_dir_path)
     """
+    values = [g0, gmax, gmaxtime, rampup, rampdown]
+    if not all(map(math.isfinite, values)) or round(gmax, 3) <= round(g0, 3) or gmaxtime < 0:
+        raise ValueError("Invalid centrifuge settings")
+    if any(r < 0 or (r > 0 and round(r, 3) == 0) for r in (rampup, rampdown)):
+        raise ValueError("Rates must be nonnegative and representable at three decimals")
+    # The native sweep ignores the requested onset if only return is zero.
+    if rampup > 0 and rampdown == 0:
+        raise ValueError("A fixed onset requires a positive return rate")
     temp_dir_path = tempfile.mkdtemp(prefix="cgem_run_")
     temp_dir = Path(temp_dir_path)
     try:
@@ -569,9 +604,12 @@ def run_cgem_centrifuge(
             rampdown=rampdown,
             config=config,
         )
-        _run_cgem(temp_dir)
+        diagnostics = _run_cgem(temp_dir)
         out_path = temp_dir / "output.out"
-        result = _parse_cgem_output(out_path)
+        result = _parse_centrifuge_output(out_path)
+        if len(result.centrifuge_rows) != (1 if rampup else 1000):
+            raise ValueError("Incomplete CGEM centrifuge summary")
+        result.native_stderr = diagnostics
         return result, temp_dir
     except Exception:
         shutil.rmtree(temp_dir, ignore_errors=True)

@@ -1,5 +1,7 @@
 # Model card — `cgem_ext.ood`
 
+> Historical v1 results. The current service uses the [v2 grouped evaluation and physiology engines](physiology.md). Use commit `4192faa0` to replay v1.
+
 OOD (out-of-distribution) detector for CGEM inputs. Two detectors are bundled side-by-side so paper-1 can report a fair comparison:
 
 - **`MahalanobisOOD`** — robust covariance (`sklearn.covariance.MinCovDet`) over the fixed feature space, χ²(df, 0.95) cutoff on squared Mahalanobis distance. **Pre-registered as the primary OOD backbone**.

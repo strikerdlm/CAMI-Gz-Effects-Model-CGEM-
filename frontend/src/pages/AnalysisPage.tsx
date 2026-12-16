@@ -110,11 +110,11 @@ export const AnalysisPage: React.FC = () => {
         <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
           <div>
             <h3 className="text-lg font-semibold text-white">
-              Global sensitivity (Sobol indices)
+              Archived v1 sensitivity (Sobol indices)
             </h3>
             <p className="text-sm text-surface-400 max-w-2xl">
               First-order (S1) and total-order (ST) Sobol indices computed via
-              the surrogate at <code>n_base = 1024</code> on the custom-arm
+              the historical surrogate at <code>n_base = 1024</code> on the custom-arm
               input space. Loaded from{' '}
               <code className="text-surface-300">
                 data/results/sensitivity/sobol_first_total.csv

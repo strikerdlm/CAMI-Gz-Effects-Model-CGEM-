@@ -30,7 +30,7 @@ import numpy as np
 import pandas as pd
 from xgboost import XGBClassifier, XGBRegressor
 
-from cgem_ext.surrogate.features import extract_features
+from cgem_ext.surrogate.features import FEATURE_COLUMNS, extract_features
 from cgem_ext.surrogate.targets import TargetSpec, get_target
 
 # ── Default hyperparameters ──────────────────────────────────────────
@@ -50,6 +50,12 @@ def _default_regressor_params(monotonicity: tuple[int, ...]) -> dict:
         monotone_constraints=tuple(monotonicity),
         verbosity=0,
     )
+
+
+def _align_constraints(model: XGBRegressor, spec: TargetSpec, feats: pd.DataFrame) -> None:
+    if tuple(feats.columns) != FEATURE_COLUMNS:
+        constraints = dict(zip(FEATURE_COLUMNS, spec.monotonicity, strict=True))
+        model.set_params(monotone_constraints=tuple(constraints.get(str(c), 0) for c in feats))
 
 
 def _default_classifier_params() -> dict:
@@ -109,6 +115,7 @@ class XGBSurrogate:
 
     def fit(self, df: pd.DataFrame) -> XGBSurrogate:
         feats = extract_features(df)
+        _align_constraints(self._regressor, self.spec, feats)
         y = df[self.spec.name].astype(float).to_numpy()
         if np.isnan(y).any():
             raise ValueError(
@@ -189,6 +196,7 @@ class TwoStageXGBSurrogate:
         if self.spec.event_column is None:  # pragma: no cover  (defensive)
             raise ValueError(f"{self.spec.name!r} has no event_column declared")
         feats = extract_features(df)
+        _align_constraints(self._regressor, self.spec, feats)
         x = feats.to_numpy(dtype=float)
         events = df[self.spec.event_column].astype(int).to_numpy()
         # Stage 1: fit classifier on all rows.

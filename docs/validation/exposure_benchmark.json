@@ -1,0 +1,223 @@
+{
+  "dataset": "cgem_synthetic_v2.parquet",
+  "versions": {
+    "numpy": "2.3.5",
+    "xgboost": "3.4.1",
+    "scikit-learn": "1.8.0"
+  },
+  "train_cal_test": [
+    [
+      "avalanche",
+      "barrel_roll_attack",
+      "defensive_break_9g",
+      "defensive_break_chaff_flare",
+      "defensive_jink",
+      "defensive_spiral",
+      "english_bunt",
+      "falling_leaf",
+      "flat_scissors_defensive",
+      "half_vert_roll_neg_pull",
+      "hammerhead",
+      "helicopter_maneuver",
+      "herbst_jturn",
+      "hesitation_roll_4pt",
+      "high_g_turn",
+      "horizontal_rolling_360",
+      "humpty_bump_negative",
+      "immelmann_turn",
+      "inverted_spin_recovery",
+      "knife_edge_pass_highg",
+      "kulbit",
+      "lag_pursuit_roll",
+      "last_ditch_break",
+      "lazy_eight",
+      "lomcovak_repeats",
+      "loop_standard",
+      "low_yoyo_offensive",
+      "outside_360",
+      "outside_inside_vert8",
+      "outside_snap_level",
+      "pugachev_cobra",
+      "push_pull_missile_evasion",
+      "quarter_down_roll",
+      "rate_fight_sustained",
+      "reverse_cuban_eight",
+      "reverse_half_cuban",
+      "rolling_scissors",
+      "slatted_high_aoa_turn",
+      "slow_roll_level",
+      "snap_45deg_down_roll",
+      "snap_roll_level",
+      "split_s",
+      "square_loop",
+      "sustained_9g_turn",
+      "tailslide_negative",
+      "tailslide_positive",
+      "tailslide_tumble",
+      "triple_push_pull_immelmann",
+      "vertical_climb_missile_evasion",
+      "vertical_snap_upline"
+    ],
+    [
+      "combat_immelmann",
+      "double_immelmann",
+      "helicopter_bugout",
+      "humpty_bump_positive",
+      "inverted_cobra",
+      "inverted_spin",
+      "quarter_clover",
+      "snake_modulated",
+      "strike_turn_strafing_pullout",
+      "triple_push_pull_loop",
+      "vertical_eight"
+    ],
+    [
+      "bell_tailslide",
+      "combat_split_s",
+      "corner_velocity_turn",
+      "cuban_eight",
+      "flat_spin_positive",
+      "hesitation_roll_8pt",
+      "high_yoyo_offensive",
+      "inverted_flat_spin",
+      "lomcovak",
+      "torque_roll",
+      "triple_push_pull_split_s"
+    ]
+  ],
+  "xgb_held_out_rows": 264,
+  "xgb_inline": {
+    "time_to_greyout_s": {
+      "events": 52,
+      "mean_probability": 0.19820574617383122,
+      "observed_fraction": 0.19696969696969696,
+      "brier": 0.07334823481653306,
+      "auroc": 0.9354136429608128,
+      "average_precision": 0.8567802145824239,
+      "eligible": 52,
+      "mae": 1.4089637435032774,
+      "bias": 1.304672047248253,
+      "interval_coverage": 1.0,
+      "interval_n": 52
+    },
+    "time_to_blackout_s": {
+      "events": 35,
+      "mean_probability": 0.12653764836583228,
+      "observed_fraction": 0.13257575757575757,
+      "brier": 0.022261275896842132,
+      "auroc": 0.9877729257641921,
+      "average_precision": 0.9500420465064712,
+      "eligible": 35,
+      "mae": 1.5000285784040177,
+      "bias": 0.9326134737287252,
+      "interval_coverage": null
+    },
+    "time_to_gloc_s": {
+      "events": 12,
+      "mean_probability": 0.05740914235236411,
+      "observed_fraction": 0.045454545454545456,
+      "brier": 0.007474148990095831,
+      "auroc": 0.9990079365079365,
+      "average_precision": 0.9833333333333333,
+      "eligible": 12,
+      "mae": 1.7640083974202476,
+      "bias": 1.7640083974202476,
+      "interval_coverage": null
+    },
+    "hlap_min": {
+      "eligible": 264,
+      "mae": 0.006252091841264161,
+      "bias": -0.0011527085737748145,
+      "interval_coverage": 0.928030303030303,
+      "interval_n": 264
+    },
+    "c_bank_min": {
+      "eligible": 264,
+      "mae": 0.5473567391621569,
+      "bias": -0.1640674222975291,
+      "interval_coverage": 0.9507575757575758,
+      "interval_n": 264
+    }
+  },
+  "xgb_full": {
+    "time_to_greyout_s": {
+      "events": 52,
+      "mean_probability": 0.20961616488352688,
+      "observed_fraction": 0.19696969696969696,
+      "brier": 0.054692769092889795,
+      "auroc": 0.9735123367198838,
+      "average_precision": 0.9280589435087814,
+      "eligible": 52,
+      "mae": 1.0312934041390052,
+      "bias": 0.3528431915136484,
+      "interval_coverage": 1.0,
+      "interval_n": 52
+    },
+    "time_to_blackout_s": {
+      "events": 35,
+      "mean_probability": 0.11230882144249418,
+      "observed_fraction": 0.13257575757575757,
+      "brier": 0.02290268110262121,
+      "auroc": 0.9927635683094198,
+      "average_precision": 0.9637326359115075,
+      "eligible": 35,
+      "mae": 0.58935597316197,
+      "bias": -0.07357183990478516,
+      "interval_coverage": null
+    },
+    "time_to_gloc_s": {
+      "events": 12,
+      "mean_probability": 0.04753433988551678,
+      "observed_fraction": 0.045454545454545456,
+      "brier": 0.003064757907382777,
+      "auroc": 0.9996693121693122,
+      "average_precision": 0.9935897435897435,
+      "eligible": 12,
+      "mae": 0.47552587604522717,
+      "bias": 0.3760802691777548,
+      "interval_coverage": null
+    },
+    "hlap_min": {
+      "eligible": 264,
+      "mae": 0.003291845841841188,
+      "bias": -0.001398149663751732,
+      "interval_coverage": 0.9166666666666666,
+      "interval_n": 264
+    },
+    "c_bank_min": {
+      "eligible": 264,
+      "mae": 0.3116915283479135,
+      "bias": -0.001811671857637336,
+      "interval_coverage": 0.9621212121212122,
+      "interval_n": 264
+    }
+  },
+  "extra_trees_leave_one_maneuver_out": {
+    "endpoint": "event_gloc",
+    "folds": 72,
+    "rows": 1728,
+    "basic": {
+      "events": 123,
+      "mean_probability": 0.07567274305555556,
+      "observed_fraction": 0.07118055555555555,
+      "brier": 0.027971327039930553,
+      "auroc": 0.9416457715979027,
+      "average_precision": 0.7781117701659623
+    },
+    "exposure": {
+      "events": 123,
+      "mean_probability": 0.06875723379629631,
+      "observed_fraction": 0.07118055555555555,
+      "brier": 0.014125388816550925,
+      "auroc": 0.9776865992958996,
+      "average_precision": 0.9274009246329558
+    },
+    "brier_difference": -0.01384593822337963,
+    "group_bootstrap_95pct_fixed_predictions": [
+      -0.021934711597583912,
+      -0.007422246297200523
+    ],
+    "improved": 45,
+    "worse": 12
+  }
+}

@@ -20,8 +20,9 @@
  */
 export interface Sample {
   /** Normal acceleration in G-units (+Gz positive, -Gz negative) */
+  start_nz?: number;
   nz: number;
-  /** Duration this acceleration is maintained, in milliseconds */
+  /** Segment duration, in milliseconds */
   duration_ms: number;
 }
 

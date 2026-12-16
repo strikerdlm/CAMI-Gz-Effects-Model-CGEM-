@@ -1,5 +1,7 @@
 # Model card — `cgem_ext.surrogate`
 
+> Historical v1 results. The current service uses the [v2 grouped evaluation and physiology engines](physiology.md). Use commit `4192faa0` to replay v1.
+
 Fast ML surrogate of the CAMI G-Effects Model (CGEM). Five per-target models bundled together: three two-stage (classifier + conditional regressor) for the right-censored time targets, two single-stage regressors for the continuous targets. A RandomForest baseline ships alongside for fair comparison; a Mondrian split-conformal layer turns the point predictions into per-maneuver-category prediction intervals.
 
 This card follows the framework of Mitchell *et al.* 2019, [*Model Cards for Model Reporting*](https://arxiv.org/abs/1810.03677).

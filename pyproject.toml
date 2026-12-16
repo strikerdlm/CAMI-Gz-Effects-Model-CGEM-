@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cgem-ext"
-version = "0.1.0"
+version = "0.2.0"
 description = "ML extension layer (surrogate, OOD detection, sensitivity, API) over the FAA CAMI G-Effects Model"
 readme = "README.md"
 requires-python = ">=3.10"

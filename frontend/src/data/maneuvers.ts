@@ -15,6 +15,7 @@ export type ManeuverCategory =
   | 'conceptual';
 
 export interface ManeuverSample {
+  start_nz?: number;
   nz: number;
   duration_ms: number;
   pitch_deg?: number;
@@ -22,6 +23,7 @@ export interface ManeuverSample {
 }
 
 export interface Maneuver {
+  input_kind: "rate_g_per_s" | "held_g";
   id: string;
   filename: string;
   category: ManeuverCategory;

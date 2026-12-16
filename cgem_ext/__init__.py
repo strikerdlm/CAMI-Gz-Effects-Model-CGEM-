@@ -9,6 +9,7 @@ G-Effects Model (CGEM, AAM-631) with an ML augmentation layer:
 - ``cgem_ext.sensitivity``  global sensitivity analysis (Sobol, Morris)
 - ``cgem_ext.api``          FastAPI service exposing the above
 
+The standalone Python physiology engines are in ``cgem_ext.physiology``.
 The original FAA physiology core (``src/cgem.f``) is preserved. Catalog
 profiles and generated flights share the external-profile decoder in
 ``cgem_wrapper.py``. The Python imports and JSON field names used by
@@ -44,4 +45,4 @@ from cgem_wrapper import (  # noqa: E402  (path injected above)
 __all__ = ["REPO_ROOT", "PilotConfig", "__version__", "run_cgem_for_profile"]
 
 REPO_ROOT: _Path = _REPO_ROOT
-__version__ = "0.1.0"
+__version__ = "0.2.0"

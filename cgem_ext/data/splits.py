@@ -1,6 +1,8 @@
 """Train / val / test splits for the synthetic CGEM dataset.
 
-Two splitters are exposed:
+The v2 service uses split_by_maneuver on effective_grid, keeping entire
+maneuvers in one partition and removing replicated preset/custom conditions.
+Historical analyses retain the following two older splitters.
 
 * ``stratified_split`` — single 70/15/15 split stratified by maneuver
   category (championship, military_acm, extreme_post_stall, training,
@@ -262,6 +264,56 @@ def leave_one_group_out(
 __all__ = [
     "GroupSplit",
     "Split",
+    "effective_grid",
     "leave_one_group_out",
+    "split_by_maneuver",
     "stratified_split",
 ]
+
+
+def split_by_maneuver(
+    frame: pd.DataFrame,
+    *,
+    seed: int,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Disjoint maneuver IDs; allocate group counts within each category."""
+    groups = frame[["maneuver", "maneuver_category"]].drop_duplicates()
+    if groups.isna().any().any() or groups["maneuver"].duplicated().any():
+        raise ValueError("Each maneuver must belong to exactly one known category")
+    rng = np.random.default_rng(seed)
+    partition: dict[str, int] = {}
+    for _, stratum in groups.groupby("maneuver_category", sort=True):
+        names = rng.permutation(sorted(stratum["maneuver"]))
+        n = len(names)
+        n_test = max(1, round(n * 0.15)) if n >= 3 else 0
+        n_cal = max(1, round(n * 0.15)) if n >= 3 else 0
+        for idx, name in enumerate(names):
+            partition[name] = 0 if idx < n - n_test - n_cal else 1 if idx < n - n_test else 2
+    assignments = frame["maneuver"].map(partition).to_numpy()
+    indices = tuple(np.flatnonzero(assignments == i) for i in range(3))
+    if any(len(idx) == 0 for idx in indices):
+        raise ValueError("Not enough maneuvers for train, calibration and test")
+    return indices[0], indices[1], indices[2]
+
+
+def effective_grid(frame: pd.DataFrame) -> pd.DataFrame:
+    """Use once per complete v2 catalog, before assigning partitions.
+
+    The generator's custom subject at zero dehydration has precisely the
+    parameters of preset 2. Selection uses inputs only, never outcome equality.
+    """
+    if "input_kind" not in frame or not frame["g_tolerance_multiplier"].eq(1).all():
+        raise ValueError("Expected v2 external profiles")
+    alias = frame.who_profile.isna() & frame.dehydration_level.eq(0)
+    keys = [
+        "maneuver",
+        "gsuit_max_psi",
+        "gsuit_coverage_fraction",
+        "agsm_effectiveness",
+        "pbg_max_mmhg",
+    ]
+    custom = frame.loc[alias, keys].sort_values(keys, ignore_index=True)
+    preset = frame.loc[frame.who_profile.eq(2), keys].sort_values(keys, ignore_index=True)
+    if not custom.equals(preset) or custom.duplicated().any():
+        raise ValueError("Missing or repeated reference subject")
+    return frame.loc[~alias].reset_index(drop=True)

@@ -21,7 +21,17 @@ import { PHYSIOLOGICAL_THRESHOLDS } from './constants';
 /**
  * Calculate comprehensive statistics for a G-profile
  */
-export function calculateProfileStats(samples: Sample[]): ProfileStats {
+export function calculateProfileStats(segments: Sample[]): ProfileStats {
+  // Requested Gz at each post-step millisecond. Constant holds can
+  // stay compressed because all statistics below are duration-weighted.
+  const samples = segments.flatMap((s) => {
+    const start = s.start_nz ?? s.nz;
+    if (s.duration_ms === 1 || start === s.nz) return [s];
+    return Array.from({ length: s.duration_ms }, (_, i) => ({
+      nz: Math.round((start + (s.nz - start) * (i + 1) / s.duration_ms) * 1e8) / 1e8,
+      duration_ms: 1,
+    }));
+  });
   if (samples.length === 0) {
     return {
       total_duration_s: 0,
@@ -104,8 +114,8 @@ export function buildTimeSeries(samples: Sample[]): { times: number[]; gValues: 
   for (const sample of samples) {
     // Start point
     times.push(currentTime / 1000);
-    gValues.push(sample.nz);
-    // End point (step function)
+    gValues.push(sample.start_nz ?? sample.nz);
+    // Linear ramp, including explicit one-millisecond transitions
     currentTime += sample.duration_ms;
     times.push(currentTime / 1000);
     gValues.push(sample.nz);

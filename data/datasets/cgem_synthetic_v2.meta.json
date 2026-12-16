@@ -1,0 +1,712 @@
+{
+  "version": "v2",
+  "physiology_reference": "CGEM 1.1.0.1 external",
+  "source_sha256": "ff67794e6edaf187ff30ebae38c6931a9cb3085661905abdca7d0c67d2c5c55a",
+  "sample_interval_ms": 1,
+  "training_exclusion": "Default custom at zero dehydration duplicates preset 2",
+  "native_build_flags": null,
+  "parquet_sha256": "57f0b4c030fbac6418711c2746ee9c49a03106aadabbe1b2601633bde072b648",
+  "template_sha256": "1a96c8c48e935dc09d68c7be714911a4030721d8f029c22a552affd49a7440e0",
+  "profiles": {
+    "avalanche": {
+      "sha256": "389b7a908af43794a3c7899fdea193a1904af216b584b2a621d440e22b3da9c7",
+      "file": "avalanche.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "barrel_roll_attack": {
+      "sha256": "70f591c29d43ad23c1905ba1f72af046b937afe9af2b46de9c04ed2c841bd47a",
+      "file": "military_barrel_roll_attack.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "bell_tailslide": {
+      "sha256": "b3a85cd71c79d173d6c8bec917de248e7ea13cb0ce2102a3b24d553957c19ba4",
+      "file": "bell_tailslide.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "combat_immelmann": {
+      "sha256": "572f3e2ffc78c6a4e41dcad3f7bd8a915f75e8359cbf2704efc53167966f29ee",
+      "file": "military_combat_immelmann.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "combat_split_s": {
+      "sha256": "d7f80f7c71fe2ddd700758790cf2f358efad42a8d623144011538365d1c924f5",
+      "file": "military_combat_split_s.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "corner_velocity_turn": {
+      "sha256": "70df867c4741bcd587b6bf45426b8c3ea083489c5752113a7a7d2d9bfd946903",
+      "file": "military_corner_velocity_turn.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "cuban_eight": {
+      "sha256": "18c139ed89e2a60d19fd2d209b7b60425a4091986b4ddeef568f7338a903dd36",
+      "file": "cuban_eight.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "defensive_break_9g": {
+      "sha256": "f1c89472d8bd2c9c52b5774515a760df73b68f2f19fae1d714e6cc8a42a42f09",
+      "file": "military_defensive_break_9g.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "defensive_break_chaff_flare": {
+      "sha256": "5355ab0112365fcd764811f89958013e3c452527c118318cd8121b005a953f26",
+      "file": "military_defensive_break_chaff_flare.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "defensive_jink": {
+      "sha256": "108134060c2d3b740b49c41269f85cf108418a1875352ae82bcd6f4d9a9432f7",
+      "file": "military_defensive_jink.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "defensive_spiral": {
+      "sha256": "33b5ca405081395635937dc78a0f5b2ddeba3f700d585946f1e041daa0ba11bd",
+      "file": "military_defensive_spiral.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "double_immelmann": {
+      "sha256": "fd2ebf3810b083fbee5eeca34097875bb2db6b50a19dca03d5a554ce6fe2f60d",
+      "file": "double_immelmann.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "english_bunt": {
+      "sha256": "7f9514251900e566b3d56c826ba12ca6a3360367e54ff5eeb469076fb24e2d2f",
+      "file": "english_bunt.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "falling_leaf": {
+      "sha256": "a1dfbf3a63664e17dd77230df614e05b1bb9c2301545a2eb47fcec622015672d",
+      "file": "falling_leaf.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "flat_scissors_defensive": {
+      "sha256": "6620e13256a9442907f150b2280148d992cbab9d64e0323f26a5126a63d90f13",
+      "file": "military_flat_scissors.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "flat_spin_positive": {
+      "sha256": "4ec1340b178f7735c6fe70409cd63b4e2357c0a92b618aaeebb1f6d6bbb9b0bc",
+      "file": "flat_spin_positive.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "half_vert_roll_neg_pull": {
+      "sha256": "9930005dd80f969b846ee34cddeba858690d0adeca204f6d8593f429d307d355",
+      "file": "halfverticalrollwnegpullout.txt",
+      "source": "hvrollnp.txt",
+      "units": "G/s",
+      "rule": "linear",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "hammerhead": {
+      "sha256": "dfecc66f19513763f70dd14e80e4df332c70baf6572b2f574ec7609fdba110a8",
+      "file": "hammerhead.txt",
+      "source": "hammerhd.txt",
+      "units": "G/s",
+      "rule": "linear",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "helicopter_bugout": {
+      "sha256": "90ddef6e75352e00d4d793cc994d613c39a2dd89c6c78a7bd69e4f061e38ffb6",
+      "file": "military_helicopter_bugout.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "helicopter_maneuver": {
+      "sha256": "98aee60b87da86250d1bc19a6d3dab5ccc5847f324d1f6d86b2a9afa312b3954",
+      "file": "helicopter_maneuver.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "herbst_jturn": {
+      "sha256": "1c1f1cce48d1ac965f7bb570d096cbea197279942c807f41ebaf642758d5ece8",
+      "file": "herbst_jturn.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "hesitation_roll_4pt": {
+      "sha256": "7a50cd5f343b692202bd3b984fdeac13198504aa0bc0bcfa43dbdc3ed636eb63",
+      "file": "hesitation_roll_4pt.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "hesitation_roll_8pt": {
+      "sha256": "f4eeecc448043d6508e3a07002099c910ac93f4a5fde09f1ad8e4273df825f53",
+      "file": "hesitation_roll_8pt.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "high_g_turn": {
+      "sha256": "e0823335cbdd142b43414fa803950df2a34225e9e79a2b89f5bf710bef9610b7",
+      "file": "high_g_turn.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "high_yoyo_offensive": {
+      "sha256": "f4c900d1783497ffe860822e9b5485702c6a6ecbb23d2fcdcf891bacaa75f981",
+      "file": "military_high_yoyo.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "horizontal_rolling_360": {
+      "sha256": "cb3c71cb488185e6128222082c6c3ccd6cef14ade3e4048b65d65c01191b3ed1",
+      "file": "horizontalrolling360.txt",
+      "source": "hr360.txt",
+      "units": "G/s",
+      "rule": "linear",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "humpty_bump_negative": {
+      "sha256": "9adf6dbe5a82d32eb1654b2e2a6f25d1e76276c0aee34bb9ff6872a97c2e8d21",
+      "file": "humpty_bump_negative.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "humpty_bump_positive": {
+      "sha256": "a775f57e689a984d09d8f79f78bbd458dd8e1b4e6275bcef9e7975277251db6d",
+      "file": "humpty_bump_positive.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "immelmann_turn": {
+      "sha256": "3f4cb5625f82fae618e0461665ac36e934ce3a7f02e7a0be7e4b6139b1e75f36",
+      "file": "immelmann_turn.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "inverted_cobra": {
+      "sha256": "8b54a56e80b84c106fc3493ea691ad0f3ba4b03ebd114385a4cbb7701ee0ee9d",
+      "file": "inverted_cobra.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "inverted_flat_spin": {
+      "sha256": "e8696878a53c637e2b1c4e292b47b7c8ccb6f42a6efe45e09650f3b9c1642c0b",
+      "file": "inverted_flat_spin.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "inverted_spin": {
+      "sha256": "735c77e9ee58a1bbf52c3398dae8be802f1f8bac6654025874c915e8a8babe18",
+      "file": "inverted_spin.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "inverted_spin_recovery": {
+      "sha256": "e9f3459833784eb45bfb9934197fb1e34e8cbcc3710c85bfa09d635d206dc8e8",
+      "file": "inverted_spin_recovery.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "knife_edge_pass_highg": {
+      "sha256": "a67d91c808a73916d43ae0c39525bf081ba3e5d6b7aea9f269e5a79d9d80209e",
+      "file": "knife_edge_pass_highg.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "kulbit": {
+      "sha256": "e99fc53f9142c2601eaa14b069985af6233b0ce2d0cf6d1cc9fafee877061616",
+      "file": "kulbit.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "lag_pursuit_roll": {
+      "sha256": "5151936de28365e3aa8862f54f77acf13d02da399400fcbf822fb13654e2186f",
+      "file": "military_lag_pursuit_roll.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "last_ditch_break": {
+      "sha256": "e1a4c36be992e8c55ad1f110b80b4478f7da1644abdc92cdb06adb0b417894e5",
+      "file": "military_last_ditch_break.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "lazy_eight": {
+      "sha256": "90ac847adef31ee3a3de62b4a557911a99faff2cb3e67c6af648c2d9a70e8329",
+      "file": "lazy_eight.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "lomcovak": {
+      "sha256": "1ed1df35349a14949623f1d3fbb44f4f5fad1579485ed9e0ca2bf431109f25d1",
+      "file": "lomcovak.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "lomcovak_repeats": {
+      "sha256": "40cb74c6fab07e14010216594e8da8ae8d0edf8443929d6e26664c3a19ffebe5",
+      "file": "lomcovak_repeats.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "loop_standard": {
+      "sha256": "5d0dbe0114c29f358d3f9574bd13fbf824e0265543dcee786a153ec7bd8aaabc",
+      "file": "loop_standard.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "low_yoyo_offensive": {
+      "sha256": "a6c2eafa023ee2f9518a8580ccdd4ba7796851eeedbdb9731360a7e9a4669ee6",
+      "file": "military_low_yoyo.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "outside_360": {
+      "sha256": "1383977f71dda67f4106399d27b5d08c54f2c16162a2db69a1917005f4ffe307",
+      "file": "outside360.txt",
+      "source": "os360.txt",
+      "units": "G/s",
+      "rule": "linear",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "outside_inside_vert8": {
+      "sha256": "23fdf80f90ceb5541541fb6882d83fd9701c5fecc0f1b3e517b1e488d4320362",
+      "file": "outsideinsidevertical8.txt",
+      "source": "oiv8.txt",
+      "units": "G/s",
+      "rule": "linear",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "outside_snap_level": {
+      "sha256": "6abbc247a6283c3ec9cc856134a40407472346018cb495407d83703da6eebcf3",
+      "file": "outside_snap_level.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "pugachev_cobra": {
+      "sha256": "806323919dd4d20ee7baa2a4a80295625a686a6eaa0b37f68ccadd2d3d29c30d",
+      "file": "pugachev_cobra.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "push_pull_missile_evasion": {
+      "sha256": "cca5d2408ea2bc9581350ac7f7f3963002653764e68291c16eeb5fb1968b48a8",
+      "file": "military_push_pull_evasion.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "quarter_clover": {
+      "sha256": "bb4a3b86056931f0935b2985a66ef0fd985928efa9e0aaa824048d289bd1d5aa",
+      "file": "quarter_clover.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "quarter_down_roll": {
+      "sha256": "a26a5bddc28014a376594decd90c8db89239897b2001546b4c10bb0c2b2d359e",
+      "file": "quarterdownroll.txt",
+      "source": "qdroll.txt",
+      "units": "G/s",
+      "rule": "linear",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "rate_fight_sustained": {
+      "sha256": "3208e0d0068de5bcb4b404cfbb6996c38c053273843a4b8e2e933698114d70d2",
+      "file": "military_rate_fight.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "reverse_cuban_eight": {
+      "sha256": "1fe11e5a5b0452c308c590eda561804f284ce1a11189e80717ba0f0c8af3a7bd",
+      "file": "reverse_cuban_eight.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "reverse_half_cuban": {
+      "sha256": "81de2dd3157838ed95a774669e5c7f3b6c7f6ac4b1f102601829024c2b470a2d",
+      "file": "reverse_half_cuban.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "rolling_scissors": {
+      "sha256": "d203a10f89c6155a6ddf7a2fcaadd596b0887b689d39ccd87e9640f08d152533",
+      "file": "military_rolling_scissors.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "slatted_high_aoa_turn": {
+      "sha256": "b08840f29423ffd940813f59e19911ca7c3d7dc7188f0c411b51d72872998771",
+      "file": "military_slatted_high_aoa_turn.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "slow_roll_level": {
+      "sha256": "ea4b911b9891eadba7d8321c0fe4e301fead8515485098a8b70a54f230725921",
+      "file": "slow_roll_level.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "snake_modulated": {
+      "sha256": "29e47e45cbb56c1068842725d0f2c4777faaba51685bd56b8a27649e2ed19240",
+      "file": "snake_modulated.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "snap_45deg_down_roll": {
+      "sha256": "229d5b25ca710885ab2aaaeed9fb31a8545362e896a93062ebc105c6f4f1d8d4",
+      "file": "snap45degdownroll.txt",
+      "source": "s45droll.txt",
+      "units": "G/s",
+      "rule": "linear",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "snap_roll_level": {
+      "sha256": "6d77b984a2773393ee39ccee96903576f4c48183e701316ac167820dea24c9cc",
+      "file": "snap_roll_level.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "split_s": {
+      "sha256": "b569506dc58e9db82fdc73471a3d1a47a5a37dc4aeebec5b4c6efe2c5804ef77",
+      "file": "split_s.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "square_loop": {
+      "sha256": "c058adf30ba1b77f4738809d482639284873032b2b8b156bdf1c2a626ac3d783",
+      "file": "square_loop.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "strike_turn_strafing_pullout": {
+      "sha256": "db1718c485e0cb682e03ab3f6859799862fa940583304842cae17a6ab83b0603",
+      "file": "military_strike_pullout.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "sustained_9g_turn": {
+      "sha256": "b4eae37b78a5da82a2820387032d69aaaae5e7df55f890e1b2e4e418d7c79709",
+      "file": "military_sustained_9g_turn.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "tailslide_negative": {
+      "sha256": "74a63d8e8d582b4a983dee0017c6b5da7e45edb5228ee39fff3aa3dd414555b5",
+      "file": "tailslide_negative.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "tailslide_positive": {
+      "sha256": "fe19ac752737e93b428d27477d45e64e8aebef239516964fe27d14864d209a78",
+      "file": "tailslide_positive.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "tailslide_tumble": {
+      "sha256": "0fe2ff35f03ef22b9a1e24cf5d18a97eb677f85a8e4a6ee639c28390c360a9b8",
+      "file": "tailslide_tumble.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "torque_roll": {
+      "sha256": "258b053b17257fe9b03323ec71031b01260bd49442421fd99317b361021ee035",
+      "file": "torque_roll.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "triple_push_pull_immelmann": {
+      "sha256": "65c33f78f5635e8b8107098a151613532f7318e1a73f765b52ac8b53a6962a96",
+      "file": "triple_push_pull_immelmann.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "triple_push_pull_loop": {
+      "sha256": "fc895f2e6e7e30920727908e9c8fbd1b120ae77ac1fa79958dde150ff9e768ac",
+      "file": "triple_push_pull_loop.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "triple_push_pull_split_s": {
+      "sha256": "069ebfdd6ac26487301e14037e2007f2c4b1ad05ab7e5f3573aa3e5b576f676c",
+      "file": "triple_push_pull_split_s.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "vertical_climb_missile_evasion": {
+      "sha256": "fc03d113121e3182553b437e9d16c8380b15083d8833eb86a8acbe232184534c",
+      "file": "military_vertical_climb_evasion.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "vertical_eight": {
+      "sha256": "889d238145388b6c20fa456803ab20e8e9a1a820192ea2b097ca79572381e5ea",
+      "file": "vertical_eight.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    },
+    "vertical_snap_upline": {
+      "sha256": "82f0b85d16f1d92db338404f24f9674ca37ecd9bab3ab11afc93b000651c7750",
+      "file": "vertical_snap_upline.txt",
+      "source": "synthetic",
+      "units": "G",
+      "rule": "1 ms transition then hold",
+      "initial_g": 1.0,
+      "duration_unit": "ms"
+    }
+  },
+  "master_seed": 42,
+  "binary_sha256": "a6f57c67616b78f5fee757cb066f356bd8ea9856cd1a941cc304c343334b7da7",
+  "custom_output_decoder": "custom-v2",
+  "package_version": "0.2.0",
+  "rows_total": 1944,
+  "rows_ok": 1944,
+  "rows_error": 0,
+  "python": "3.12.16",
+  "smoke": false,
+  "maneuvers_count": 72,
+  "arms": [
+    "standard",
+    "custom"
+  ],
+  "tier_definitions": {
+    "DEHYDRATION_LEVELS": {
+      "none": 0.0,
+      "mild": 0.3,
+      "severe": 0.7
+    },
+    "COUNTERMEASURES_LEVELS": {
+      "none": {
+        "gsuit_max_psi": 0.0,
+        "gsuit_coverage_fraction": 0.0,
+        "agsm_effectiveness": 0.0,
+        "pbg_max_mmhg": 0.0
+      },
+      "agsm": {
+        "gsuit_max_psi": 0.0,
+        "gsuit_coverage_fraction": 0.0,
+        "agsm_effectiveness": 0.6,
+        "pbg_max_mmhg": 0.0
+      },
+      "suit_agsm": {
+        "gsuit_max_psi": 10.0,
+        "gsuit_coverage_fraction": 0.7,
+        "agsm_effectiveness": 0.8,
+        "pbg_max_mmhg": 15.0
+      }
+    },
+    "G_TOLERANCE_TIERS": {
+      "nominal": 1.0
+    },
+    "WHO_PROFILES": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  }
+}

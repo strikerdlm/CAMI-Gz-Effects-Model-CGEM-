@@ -11,6 +11,7 @@ from fastapi import HTTPException
 
 from cgem_ext.api.schemas import ManeuverDescriptors, PredictionRequest
 from cgem_ext.data.generate_dataset import _maneuver_summary
+from cgem_ext.ood.features import EXPOSURE_COLUMNS
 
 
 @dataclass(frozen=True)
@@ -21,6 +22,7 @@ class ResolvedManeuver:
     dgdt_max_g_per_s: float
     profile_duration_s: float
     calibration_scope: Literal["category", "global"]
+    waveform: dict[str, float | str] | None = None
 
 
 def _checked(resolved: ResolvedManeuver) -> ResolvedManeuver:
@@ -50,6 +52,7 @@ def resolve_maneuver(md: ManeuverDescriptors) -> ResolvedManeuver:
                 dgdt_max_g_per_s=float(summary["dgdt_max_g_per_s"]),
                 profile_duration_s=float(summary["profile_duration_s"]),
                 calibration_scope="category",
+                waveform={k: summary[k] for k in ("input_kind", *EXPOSURE_COLUMNS)},
             )
         )
 
@@ -72,6 +75,7 @@ def build_inference_row(
     resolved = resolve_maneuver(req.maneuver)
     pilot = req.pilot
     row = {
+        **(resolved.waveform or {"input_kind": "inline"}),
         "maneuver": resolved.maneuver_id,
         "maneuver_category": resolved.category,
         "arm": "custom" if pilot.who_profile is None else "standard",

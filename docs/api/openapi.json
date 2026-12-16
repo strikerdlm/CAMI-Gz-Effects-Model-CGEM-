@@ -779,7 +779,7 @@
           },
           "g_tolerance_multiplier": {
             "default": 1.0,
-            "description": "Legacy surrogate feature. The native external-profile calculation leaves this multiplier inactive.",
+            "description": "Retained for compatibility. The v2 emulator and external-profile calculation leave this multiplier inactive.",
             "maximum": 2.0,
             "minimum": 0.5,
             "title": "G Tolerance Multiplier",
@@ -964,6 +964,146 @@
         "title": "Provenance",
         "type": "object"
       },
+      "PythonRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "maneuver": {
+            "title": "Maneuver",
+            "type": "string"
+          },
+          "mode": {
+            "default": "reference",
+            "enum": [
+              "reference",
+              "cumulative",
+              "capped",
+              "recovering"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "pilot": {
+            "$ref": "#/components/schemas/PilotConfigRequest"
+          },
+          "recovery_tau_s": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Tau S"
+          },
+          "resistance_tau_s": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resistance Tau S"
+          },
+          "signed_hydrostatics": {
+            "default": false,
+            "title": "Signed Hydrostatics",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "maneuver"
+        ],
+        "title": "PythonRequest",
+        "type": "object"
+      },
+      "PythonResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CGEMRunData"
+          },
+          "duration_s": {
+            "title": "Duration S",
+            "type": "number"
+          },
+          "engine": {
+            "title": "Engine",
+            "type": "string"
+          },
+          "inputs": {
+            "$ref": "#/components/schemas/PythonRequest"
+          },
+          "maneuver": {
+            "title": "Maneuver",
+            "type": "string"
+          },
+          "min_reserve_1ms_s": {
+            "title": "Min Reserve 1Ms S",
+            "type": "number"
+          },
+          "pilot_profile": {
+            "title": "Pilot Profile",
+            "type": "string"
+          },
+          "research_only": {
+            "const": true,
+            "default": true,
+            "title": "Research Only",
+            "type": "boolean"
+          },
+          "time_to_blackout_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time To Blackout S"
+          },
+          "time_to_gloc_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time To Gloc S"
+          },
+          "time_to_greyout_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time To Greyout S"
+          }
+        },
+        "required": [
+          "maneuver",
+          "pilot_profile",
+          "duration_s",
+          "time_to_greyout_s",
+          "time_to_blackout_s",
+          "time_to_gloc_s",
+          "data",
+          "engine",
+          "inputs",
+          "min_reserve_1ms_s"
+        ],
+        "title": "PythonResponse",
+        "type": "object"
+      },
       "RunCGEMRequest": {
         "description": "Authoritative path: invoke the Fortran subprocess directly.",
         "properties": {
@@ -993,11 +1133,17 @@
         "type": "object"
       },
       "SensitivityResponse": {
-        "description": "Sobol indices for one target, loaded from the committed CSV.",
+        "description": "Archived v1 surrogate indices. No inference about v2 sensitivity.",
         "properties": {
           "censored": {
             "title": "Censored",
             "type": "boolean"
+          },
+          "dataset": {
+            "const": "cgem_synthetic_v1",
+            "default": "cgem_synthetic_v1",
+            "title": "Dataset",
+            "type": "string"
           },
           "fixed_who_profile": {
             "title": "Fixed Who Profile",
@@ -1098,7 +1244,7 @@
         "type": "object"
       },
       "TargetPrediction": {
-        "description": "Per-target output.\n\nFor continuous targets:\n    point         \u2014 direct surrogate prediction\n    lo, hi        \u2014 Mondrian conformal interval (95%) on `point`\nFor censored time targets:\n    point         \u2014 E[time | event=1] (regressor stage)\n    lo, hi        \u2014 conformal interval on E[time | event=1]\n    event_probability \u2014 P(event=1) from the classifier stage\n    expected_time_s   \u2014 P(event) \u00d7 E[time | event=1] (convenience)\n\nThe point + lo/hi pair is therefore *always* on the same scale,\nwhich simplifies the frontend rendering. Frontends that want the\nexpected-time scalar use `expected_time_s`; frontends that want\nto display a probability badge alongside the conditional time use\n`event_probability`.",
+        "description": "Per-target output.\n\nFor continuous targets:\n    point         \u2014 direct surrogate prediction\n    lo, hi        \u2014 Mondrian conformal interval (95%) on `point`\nFor censored time targets:\n    point         \u2014 E[time | event=1] (regressor stage)\n    lo, hi        \u2014 conformal interval on E[time | event=1]\n    event_probability \u2014 P(event=1) from the classifier stage\n    expected_time_s   \u2014 P(event) \u00d7 E[time | event=1] (convenience)\n\nexpected_time_s is a legacy probability-weighted product. Interpret onset\nconditionally on an event, together with the separate occurrence score.",
         "properties": {
           "censored": {
             "title": "Censored",
@@ -1261,9 +1407,9 @@
     }
   },
   "info": {
-    "description": "ML-augmented framework for CAMI G-Effects Model: surrogate emulator, OOD detection, conformal prediction intervals, global sensitivity analysis, and authoritative subprocess path. The Fortran physiology core is unchanged; this API is additive.",
+    "description": "ML-augmented framework for CAMI G-Effects Model: surrogate emulator, OOD detection, conformal prediction intervals, archived sensitivity analysis, native reference simulation and experimental Python physiology for research.",
     "title": "CGEM ML Extension API",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -1451,6 +1597,48 @@
         "summary": "Simulate Flight",
         "tags": [
           "flight"
+        ]
+      }
+    },
+    "/simulate-python": {
+      "post": {
+        "description": "External-profile Python replay or an unvalidated research hypothesis.",
+        "operationId": "simulate_python_simulate_python_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PythonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PythonResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Simulate Python",
+        "tags": [
+          "inference"
         ]
       }
     },

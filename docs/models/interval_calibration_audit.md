@@ -1,5 +1,7 @@
 # Interval calibration provenance (RF-002)
 
+> Historical v1 results. The current service uses the [v2 grouped evaluation and physiology engines](physiology.md). Use commit `4192faa0` to replay v1.
+
 The numerical prediction interval in `/predict` and `/sweep` now has per-target
 `interval_calibration` metadata. The dashboard shows the effective scope and
 finite-score count. Inspect this metadata rather than the top-level
