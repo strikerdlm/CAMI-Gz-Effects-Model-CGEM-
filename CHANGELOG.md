@@ -11,6 +11,12 @@ extension-layer level (the upstream CGEM software DOI is fixed, see README).
 
 ## [Unreleased]
 
+### Dynamic replay and Extra 300L · 2026-12-16
+
+- Added browser [Replay](docs/cgem-dynamic/reproducibility.md) for 72 catalog maneuvers, seven guided flights, custom traces, paired MAP, six-subject comparison and reproducible exports. Preserved the native FAA and PulseSim contracts.
+- Added [six-degree-of-freedom flight](docs/extra-300l-6dof.md), the push-over lesson, N251EC analog instruments, synchronized research telemetry in playback and video, and transfer of generated loads to Replay.
+- Published the [model card](docs/cgem-dynamic/model-card.md), pressure benchmarks, sensitivity checks and independent implementation. The early pressure criterion failed. Research outputs remain ineligible for decisions.
+
 ### Local flight lab integration · 2026-12-16
 
 - Added [subdirectory hosting](frontend/README.md#embedded-flight-lab), hash navigation, catalog deep links and an optional FastAPI lab factory. The default API, Pulse contract and physiology engines are unchanged.

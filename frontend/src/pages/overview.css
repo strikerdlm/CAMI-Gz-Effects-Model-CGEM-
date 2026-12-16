@@ -125,6 +125,7 @@
 }
 .overview-links {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
 }
 .overview-links a {
@@ -217,7 +218,7 @@
 .overview-foot a {
   color: #86dfd5;
 }
-@media (max-width: 960px) {
+@media (max-width: 1120px) {
   .overview-catalog {
     flex-wrap: wrap;
     gap: 16px;

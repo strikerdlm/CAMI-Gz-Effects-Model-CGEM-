@@ -9,7 +9,7 @@ export const bodyToWorld = (q: Quaternion) =>
     .clone()
     .multiply(new THREE.Quaternion(...q))
     .normalize();
-/** Reconstructs the exact wind basis used by cgem_ext/flight/physics.py. */
+/** Reconstructs the exact wind basis used by cgem_ext/flight/rigid.py. */
 export function forceVectors(frame: FlightFrame) {
   const q = bodyToWorld(frame.quaternion),
     forward = nedToWorld(frame.velocity_mps).normalize(),
@@ -17,6 +17,7 @@ export function forceVectors(frame: FlightFrame) {
   right.addScaledVector(forward, -right.dot(forward)).normalize();
   const windDown = new THREE.Vector3().crossVectors(forward, right).normalize();
   return {
+    side: right.multiplyScalar(frame.forces_n.side ?? 0),
     lift: windDown.multiplyScalar(-frame.forces_n.lift),
     drag: forward.multiplyScalar(-frame.forces_n.drag),
     thrust: new THREE.Vector3(1, 0, 0)

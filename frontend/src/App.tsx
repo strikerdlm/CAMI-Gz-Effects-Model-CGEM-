@@ -16,6 +16,7 @@ import {
 
 // A static host need only serve index.html and the neighboring assets.
 const Router = import.meta.env.MODE === "embedded" ? HashRouter : BrowserRouter;
+const Replay = React.lazy(() => import('./pages/cgem/CgemPage'));
 
 const App: React.FC = () => (
   <Router>
@@ -23,6 +24,11 @@ const App: React.FC = () => (
       <Route element={<MainLayout />}>
         <Route path="/" element={<OverviewPage />} />
         <Route path="/simulator" element={<SimulatorPage />} />
+        <Route path="/replay" element={
+          <React.Suspense fallback={<p role="status">Loading CGEM replay…</p>}>
+            <Replay />
+          </React.Suspense>
+        } />
         <Route path="/prediction" element={<PredictionPage />} />
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/batch" element={<BatchPage />} />

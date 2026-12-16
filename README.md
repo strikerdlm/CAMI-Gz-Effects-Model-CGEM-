@@ -17,6 +17,7 @@ Developed by **Dr. Diego Malpica** (Direction of Aerospace Medicine, Colombian A
 | For this task | Start here | Evidence to keep |
 |---|---|---|
 | Replay a signed exposure | [Physiology guide](docs/models/physiology.md) | Input units, engine, subject, countermeasures and event clock |
+| Compare FAA, CGEM-Dynamic and recorded heart MAP | [Browser replay and exports](docs/cgem-dynamic/reproducibility.md) | Original signals, clock, JSON receipt, model version and [validation limits](docs/cgem-dynamic/model-card.md) |
 | Inspect the Extra 300L and vision demo | [Flight lab](frontend/FLIGHT_SIMULATOR.md) | Simulated duration, native availability and export receipt |
 | Compare a catalog across pilots | [Batch and prediction](frontend/README.md#reading-the-results) | Named or inline input, envelope status, event probability and conditional timing |
 | Integrate the lab into another application | [Embedded build](frontend/README.md#embedded-flight-lab) | Local host, pinned source, original input hashes and [aircraft provenance](frontend/public/models/README.md) |
@@ -43,7 +44,9 @@ All **1,944 external-profile replays** matched the shipped Linux executable's pr
 
 ## Explore the flight lab
 
-Open **Flight lab → Vision demo** for a half-speed steep turn with an external view and a cockpit view on the same clock. Select any modeled loss or return of function to inspect its exact native sample. The visual shading is an illustration. The aircraft follows a guided point-mass simulation with estimated coefficients. See the [flight lab guide](frontend/FLIGHT_SIMULATOR.md) for controls, evidence and limits.
+Open **Flight lab → Vision demo** for a half-speed steep turn with an external view and a cockpit view on the same clock. Select a modeled loss or return of function to inspect its native sample. Seven guided [Extra 300L flights](docs/extra-300l-6dof.md) use a six-degree-of-freedom rigid body with estimated coefficients. The [N251EC instruments](frontend/FLIGHT_SIMULATOR.md) and animated control stick follow the flight clock.
+
+**Replay** runs locally in the browser. Choose a catalog maneuver, a default solo flight or a signed Gz trace. **Compare this flight in Replay** transfers the exact generated exposure from Flight lab. The FAA reference is the default on direct entry. The experimental regional circulation model allows an initial heart pressure fall, but compensates too early in a [published +3 G comparison](docs/cgem-dynamic/validation-results.md). Its results are ineligible for individual decisions.
 
 [![Extra 300L in the CGEM flight lab](frontend/public/steep-turn.webp)](frontend/public/steep-turn.webm)
 
@@ -299,7 +302,7 @@ docker run --rm -p 8000:8000 cgem-ext-api:0.2.0
 
 ### React + TypeScript frontend
 
-The frontend talks to the FastAPI service exclusively. The default is
+Flight generation and API-backed analyses use FastAPI. Replay computes in the browser. The default API URL is
 `http://127.0.0.1:8000`; set `VITE_API_URL` before `npm run dev` if the API is elsewhere.
 
 ```bash

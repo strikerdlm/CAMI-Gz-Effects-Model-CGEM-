@@ -269,6 +269,10 @@
             "title": "Lift",
             "type": "number"
           },
+          "side": {
+            "title": "Side",
+            "type": "number"
+          },
           "thrust": {
             "title": "Thrust",
             "type": "number"
@@ -279,6 +283,7 @@
           }
         },
         "required": [
+          "side",
           "lift",
           "drag",
           "thrust",
@@ -297,6 +302,27 @@
             "title": "Altitude Ft",
             "type": "number"
           },
+          "beta_deg": {
+            "title": "Beta Deg",
+            "type": "number"
+          },
+          "body_rates_rad_s": {
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Body Rates Rad S",
+            "type": "array"
+          },
           "controls": {
             "$ref": "#/components/schemas/Controls"
           },
@@ -314,6 +340,23 @@
           "ias_kts": {
             "title": "Ias Kts",
             "type": "number"
+          },
+          "moments_nm": {
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Moments Nm",
+            "type": "array"
           },
           "phase": {
             "title": "Phase",
@@ -340,6 +383,23 @@
           "roll_deg": {
             "title": "Roll Deg",
             "type": "number"
+          },
+          "specific_force_body_mps2": {
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Specific Force Body Mps2",
+            "type": "array"
           },
           "t_s": {
             "title": "T S",
@@ -374,6 +434,10 @@
           "pitch_deg",
           "roll_deg",
           "alpha_deg",
+          "beta_deg",
+          "body_rates_rad_s",
+          "moments_nm",
+          "specific_force_body_mps2",
           "gz",
           "phase",
           "controls",
@@ -431,7 +495,8 @@
               "aileron_roll",
               "immelmann",
               "split_s",
-              "cuban_eight"
+              "cuban_eight",
+              "push_over"
             ],
             "title": "Scenario",
             "type": "string"
@@ -486,7 +551,8 @@
               "aileron_roll",
               "immelmann",
               "split_s",
-              "cuban_eight"
+              "cuban_eight",
+              "push_over"
             ],
             "title": "Scenario",
             "type": "string"

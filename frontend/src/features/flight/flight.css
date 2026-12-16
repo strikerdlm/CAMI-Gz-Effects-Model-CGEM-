@@ -117,9 +117,25 @@
   padding: 9px 10px;
   min-width: 0;
 }
+.flight-dynamics {
+  font-size: 12px;
+  border-bottom: 1px solid var(--fl-line);
+  background: #0d1922;
+  color: #b4c6d6;
+}
+.flight-dynamics summary {
+  cursor: pointer;
+  padding: 9px 14px;
+  line-height: 1.9;
+  font: 12px/1.9 "IBM Plex Mono", monospace;
+}
+.flight-dynamics summary span { display: inline-block; margin-left: 18px; }
+.flight-dynamics strong { color: #7ee8d4; }
+.flight-dynamics div { padding: 0 16px 10px; }
+.flight-dynamics b { color: white; margin-left: 8px; }
 .flight-lessons {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(7, minmax(0,1fr));
   border: 1px solid var(--fl-line);
   border-radius: 6px;
   overflow: hidden;
@@ -133,8 +149,8 @@
   border-radius: 0;
   background: #101c26;
   justify-content: flex-start;
-  gap: 12px;
-  padding: 13px 14px;
+  gap: 6px;
+  padding: 13px 8px;
 }
 .flight-lessons button:last-child {
   border-right: 0;
@@ -212,6 +228,51 @@
   position: relative;
   min-height: clamp(435px, 33vw, 570px);
   overflow: hidden;
+}
+.flight-world.flight-analog {
+  display: flex;
+  flex-direction: column;
+  min-height: clamp(478px, 49vw, 770px);
+}
+.flight-analog .flight-frame {
+  position: relative;
+  flex: 1;
+  min-height: 320px;
+}
+.flight-analog::before { display: none; }
+.flight-analog .flight-view-toolbar {
+  flex-direction: row;
+  position: static;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 8px;
+  gap: 5px;
+}
+.flight-panel-zoom {
+  border: 1px solid #486273;
+  background: #203240;
+  color: #f5f8fb;
+  border-radius: 4px;
+  padding: 6px;
+  font: 12px "IBM Plex Sans", sans-serif;
+}
+.flight-analog .flight-world-bottom {
+  inset: auto 10px 8px;
+  align-items: center;
+  width: fit-content;
+  padding: 3px 7px;
+  gap: 8px;
+  background: #08111dd9;
+  border-radius: 4px;
+}
+.flight-analog .flight-world-bottom span:not(.flight-loc-label) { display: none; }
+.flight-analog .flight-load strong, .flight-analog .flight-load strong small,
+.flight-analog .flight-current-phase strong { font: 12px "IBM Plex Mono", monospace; margin: 0; letter-spacing: 0; }
+.flight-analog .flight-world-top { inset: 8px 10px auto; }
+.flight-analog .flight-view-label { font-size: 9px; }
+@media(max-width: 650px) {
+  .flight-world.flight-analog { min-height: 414px; }
+  .flight-analog .flight-world-top { gap: 4px; }
 }
 .flight-scene {
   width: 100%;
@@ -830,7 +891,8 @@
   .flight-lessons {
     grid-template-columns: repeat(3, 1fr);
   }
-  .flight-lessons button:nth-child(-n + 3) {
+  .flight-lessons button:last-child { grid-column: 1 / -1; justify-content:center; }
+  .flight-lessons button:nth-child(-n + 6) {
     border-bottom: 1px solid var(--fl-line);
   }
   .flight-fields {

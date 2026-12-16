@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from scipy.spatial.transform import Rotation
 
-SCENARIOS = ["coordinated_turn", "loop", "aileron_roll", "immelmann", "split_s", "cuban_eight"]
+SCENARIOS = ["coordinated_turn", "loop", "aileron_roll", "immelmann", "split_s", "cuban_eight", "push_over"]
 
 
 @pytest.mark.parametrize("scenario", SCENARIOS)
@@ -14,6 +14,17 @@ def test_default_maneuver_completes_with_consistent_frames(scenario):
 
     result = simulate(FlightRequest(scenario=scenario))
     assert result.status == "complete", result.events
+    assert result.provenance.model_version == "extra300l-6dof-1.0"
+    assert np.isfinite([f.body_rates_rad_s for f in result.frames]).all()
+    assert np.isfinite([f.moments_nm for f in result.frames]).all()
+    np.testing.assert_allclose(
+        [f.gz for f in result.frames],
+        [-f.specific_force_body_mps2[2] / 9.80665 for f in result.frames],
+        atol=1e-9,
+    )
+    if scenario == "push_over":
+        assert min(f.gz for f in result.frames) < -1
+        assert result.frames[-1].gz > 0
     assert result.frames[0].t_s == 0
     assert result.frames[0].gz == pytest.approx(1.0)
     assert result.frames[-1].t_s == result.duration_s

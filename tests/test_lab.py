@@ -17,6 +17,7 @@ def test_lab_is_optional(tmp_path: Path) -> None:
     # No lifespan needed for static files. Avoid fitting the ML models here.
     client = TestClient(app)
     assert client.get("/lab/info").json()["interface"] == "cgem-lab-v1"
+    assert client.get("/lab/info").json()["cockpit"] == "n251ec-6dof-v1"
     assert client.get("/lab/").text == "<title>CGEM</title>"
     assert client.get("/lab/missing.glb").status_code == 404
     assert app.openapi() == create_app().openapi()

@@ -6,6 +6,7 @@ import { useHealth, useVersion } from "../../services/cgemApi";
 const sections = [
   ["/", "Overview"],
   ["/simulator", "Flight lab"],
+  ["/replay", "Replay"],
   ["/dashboard", "Dashboard"],
   ["/prediction", "Prediction"],
   ["/batch", "Batch"],

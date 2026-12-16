@@ -8,7 +8,8 @@ export type ScenarioId =
   | "aileron_roll"
   | "immelmann"
   | "split_s"
-  | "cuban_eight";
+  | "cuban_eight"
+  | "push_over";
 export interface FlightFrame {
   t_s: number;
   position_m: Vec3;
@@ -22,6 +23,10 @@ export interface FlightFrame {
   pitch_deg: number;
   roll_deg: number;
   alpha_deg: number;
+  beta_deg?: number;
+  body_rates_rad_s?: Vec3;
+  moments_nm?: Vec3;
+  specific_force_body_mps2?: Vec3;
   gz: number;
   phase: string;
   controls: {
@@ -31,7 +36,13 @@ export interface FlightFrame {
     throttle: number;
     rpm: number;
   };
-  forces_n: { lift: number; drag: number; thrust: number; weight: number };
+  forces_n: {
+    side: number;
+    lift: number;
+    drag: number;
+    thrust: number;
+    weight: number;
+  };
 }
 export interface FlightSimulationRequest {
   scenario: ScenarioId;
@@ -77,6 +88,7 @@ export interface FlightSimulationResponse {
 }
 export interface SceneOptions {
   view: "chase" | "orbit" | "cockpit" | "split";
+  panelView?: "pilot" | "all" | "six";
   showForces: boolean;
   showVision?: boolean;
   showTrail: boolean;

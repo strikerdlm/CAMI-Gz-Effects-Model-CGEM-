@@ -19,6 +19,8 @@ npm run dev -- --host 127.0.0.1 --port 5173
 
 Open [Flight lab](http://127.0.0.1:5173/simulator), select **Vision demo** and press **Play**. The demo uses the local CGEM executable for event timing. With the executable unavailable, you can still inspect the trajectory and instruments. Configure the API address in Settings or through `VITE_API_URL`.
 
+[Open Replay](http://127.0.0.1:5173/replay?lesson=loop) to compare the FAA calculation, experimental circulation and recorded MAP. The solver, seven default flights, instruments and six-subject comparison work without the API. Choose **Compare this flight in Replay** in Flight lab to analyze a customized simulation. See the [replay guide](../docs/cgem-dynamic/reproducibility.md) and [model limitations](../docs/cgem-dynamic/model-card.md).
+
 ## Reading the results
 
 - **Flight lab** synchronizes the aircraft, instruments, signed Gz trace and native CGEM states. The [flight lab guide](FLIGHT_SIMULATOR.md) covers controls, scientific sources, modeling assumptions and MP4 export.
@@ -37,7 +39,7 @@ npm --prefix frontend run build:embedded
 python -m uvicorn cgem_ext.api.lab:create_lab --factory --host 127.0.0.1 --port 8766
 ```
 
-Wait for model initialization, then check [the host identifier](http://127.0.0.1:8766/lab/info) and [open the lab](http://127.0.0.1:8766/lab/#/simulator). A top-level window retains navigation. Inside a frame the host provides navigation. Use `/lab/#/` for Overview or append `simulator`, `prediction`, `dashboard`, `batch`, `analysis`, `settings` or `about`. Prediction, Dashboard and Analysis accept a catalog ID, for example [Hammerhead](http://127.0.0.1:8766/lab/#/prediction?id=hammerhead). An ID selects an exposure only. The host never needs to put a trace or pilot measurements in a URL.
+Wait for model initialization, then check [the host identifier](http://127.0.0.1:8766/lab/info) and [open the lab](http://127.0.0.1:8766/lab/#/simulator). A top-level window retains navigation. Inside a frame the host provides navigation. Use `/lab/#/` for Overview or append `simulator`, `replay`, `prediction`, `dashboard`, `batch`, `analysis`, `settings` or `about`. Replay, Prediction, Dashboard and Analysis accept a catalog ID, for example [Hammerhead](http://127.0.0.1:8766/lab/#/prediction?id=hammerhead). An ID selects an exposure only. The host never needs to put a trace or pilot measurements in a URL.
 
 The embedded build defaults to its own origin and keeps separate preferences. The ordinary development server retains path routing. Use a trusted local host. Review the [aircraft asset notice](public/models/README.md) before distributing a build. Preserve the original file bytes when exporting profiles. The v2 training manifest checks SHA-256 before fitting and will reject a line-ending conversion.
 

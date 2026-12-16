@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { createCockpit } from "./cockpit/cockpit";
 import { Line2 } from "three/addons/lines/Line2.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { createLandscape, terrainGeometry, sunlight } from "./landscape";
@@ -11,7 +11,7 @@ import {
 } from "./aircraft";
 import { bodyToWorld, forceVectors, nedToWorld } from "./sceneMath";
 import { sampleFlight } from "./timeline";
-import { drawPfd } from "./instruments";
+import { indicatedAltitude } from "./instrumentMath";
 import { drawVisionCue } from "./vision";
 import type {
   FlightFrame,
@@ -24,6 +24,7 @@ const FORCE_COLORS = {
   drag: 0xffab66,
   thrust: 0xb7ed76,
   weight: 0xed86dd,
+  side: 0x91bfff,
 };
 
 /** Synchronous frame rendering after ready, shared by playback, seeking and video. */
@@ -53,10 +54,7 @@ export class FlightScene {
   );
   private clearRadius = 4200;
   private arrows = {} as Record<keyof typeof FORCE_COLORS, THREE.ArrowHelper>;
-  private panelCanvas = document.createElement("canvas");
-  private panelTexture: THREE.CanvasTexture;
-  private cockpitPanel = new THREE.Group();
-  private panelContext: CanvasRenderingContext2D;
+  private cockpit?: ReturnType<typeof createCockpit>;
   private hudCanvas = document.createElement("canvas");
   private hudTexture: THREE.CanvasTexture;
   private hudContext: CanvasRenderingContext2D;
@@ -145,68 +143,6 @@ export class FlightScene {
       this.arrows[key] = arrow;
       this.scene.add(arrow);
     }
-    this.panelCanvas.width = 600;
-    this.panelCanvas.height = 760;
-    this.panelContext = this.panelCanvas.getContext("2d")!;
-    this.panelTexture = new THREE.CanvasTexture(this.panelCanvas);
-    this.panelTexture.colorSpace = THREE.SRGBColorSpace;
-    this.textures.push(this.panelTexture);
-    // Panel local basis: screen right = body right, screen up = body up.
-    const panel = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.22, 0.28),
-      new THREE.MeshBasicMaterial({
-        map: this.panelTexture,
-        side: THREE.DoubleSide,
-        toneMapped: false,
-      }),
-    );
-    panel.name = "live-TXi-panel";
-    panel.quaternion.setFromRotationMatrix(
-      new THREE.Matrix4().set(0, 0, -1, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 1),
-    );
-    panel.position.fromArray(EXTRA300_COCKPIT.panel);
-    this.cockpitPanel.add(panel);
-    // Shroud and recessed bezel in body coordinates. They stay fixed relative
-    // to the pilot's eye, even at inverted and vertical attitudes.
-    const backing = new THREE.Mesh(
-      new RoundedBoxGeometry(0.055, 0.515, 0.33, 3, 0.025),
-      new THREE.MeshStandardMaterial({ color: 0x303944, roughness: 0.65 }),
-    );
-    backing.position.copy(panel.position).add(new THREE.Vector3(0.04, 0, 0));
-    const trim = new THREE.MeshStandardMaterial({
-      color: 0x181f25,
-      roughness: 0.65,
-    });
-    const bezel = new THREE.Mesh(
-      new RoundedBoxGeometry(0.027, 0.254, 0.31, 3, 0.01),
-      trim,
-    );
-    bezel.position.copy(panel.position).add(new THREE.Vector3(0.015, 0, 0));
-    const shroud = new THREE.Mesh(
-      new RoundedBoxGeometry(0.1, 0.52, 0.031, 3, 0.014),
-      trim,
-    );
-    shroud.position
-      .copy(panel.position)
-      .add(new THREE.Vector3(0.018, 0, -0.164));
-    this.cockpitPanel.add(backing, bezel, shroud);
-    const cap = new THREE.CylinderGeometry(0.005, 0.005, 0.004, 10).rotateZ(
-      Math.PI / 2,
-    );
-    const steel = new THREE.MeshStandardMaterial({
-      color: 0xa2afb8,
-      metalness: 0.45,
-      roughness: 0.5,
-    });
-    for (const y of [-0.2, -0.143, 0.143, 0.2]) {
-      for (const z of [-0.12, 0.12]) {
-        const bolt = new THREE.Mesh(cap, steel);
-        bolt.position.copy(panel.position).add(new THREE.Vector3(0.012, y, z));
-        this.cockpitPanel.add(bolt);
-      }
-    }
-    this.aircraft.root.add(this.cockpitPanel);
-
     this.hudContext = this.hudCanvas.getContext("2d")!;
     this.hudTexture = new THREE.CanvasTexture(this.hudCanvas);
     this.hudTexture.colorSpace = THREE.SRGBColorSpace;
@@ -235,6 +171,8 @@ export class FlightScene {
     this.resize(canvas.clientWidth || 1100, canvas.clientHeight || 420);
   }
   setSimulation(sim: FlightSimulationResponse) {
+    this.cockpit?.dispose();
+    this.cockpit = undefined;
     this.simulation = sim;
     const first = sim.frames[0];
     this.origin.copy(
@@ -314,10 +252,6 @@ export class FlightScene {
         );
       }
     }
-    if (options.view === "cockpit" || options.view === "split") {
-      drawPfd(this.panelContext, 600, 760, frame, { baroHpa: options.baroHpa });
-      this.panelTexture.needsUpdate = true;
-    }
     this.renderer.setScissorTest(false);
     this.renderer.setViewport(0, 0, this.width, this.height);
     this.renderer.clear(true, true, true);
@@ -348,9 +282,8 @@ export class FlightScene {
       camera = this.camera;
     camera.aspect = width / this.height;
     camera.up.set(0, 1, 0);
-    this.cockpitPanel.visible = view === "cockpit";
     if (view === "cockpit") {
-      camera.fov = 67;
+      camera.fov = 54;
       camera.position.copy(
         new THREE.Vector3()
           .fromArray(EXTRA300_COCKPIT.eye)
@@ -361,6 +294,7 @@ export class FlightScene {
       camera.lookAt(
         new THREE.Vector3()
           .fromArray(EXTRA300_COCKPIT.lookAt)
+          .setZ(1.16)
           .applyQuaternion(q)
           .add(target),
       );
@@ -414,7 +348,28 @@ export class FlightScene {
     camera.updateProjectionMatrix();
     this.renderer.setViewport(x, 0, width, this.height);
     this.renderer.setScissor(x, 0, width, this.height);
-    this.renderer.render(this.scene, camera);
+    const outside = this.aircraft.root.visible;
+    if (view === "cockpit") this.aircraft.root.visible = false;
+    try {
+      this.renderer.render(this.scene, camera);
+    } finally {
+      this.aircraft.root.visible = outside;
+    }
+    if (view === "cockpit" && this.simulation && this.lastOptions) {
+      const { baroHpa, panelView } = this.lastOptions;
+      this.cockpit ??= createCockpit(this.simulation.frames);
+      this.cockpit.render(
+        this.renderer,
+        frame,
+        indicatedAltitude(frame.altitude_ft, baroHpa),
+        baroHpa,
+        width,
+        this.height,
+        sunlight,
+        q,
+        panelView,
+      );
+    }
   }
   private drawHud(frame: FlightFrame, options: SceneOptions) {
     const ctx = this.hudContext,
@@ -441,11 +396,12 @@ export class FlightScene {
       const top = this.width < 600 ? 49 : 59;
       ctx.fillStyle = "rgba(7,22,34,.84)";
       if (splitColumns) {
-        ctx.fillRect(8, top, 125, 58);
+        ctx.fillRect(8, top, 125, 76);
         ctx.fillRect(available - 133, top, 125, 40);
-      } else ctx.fillRect(8, top, boxWidth, 58);
+      } else ctx.fillRect(8, top, boxWidth, 76);
       ctx.font = `500 ${fontSize}px "IBM Plex Mono", monospace`;
       for (const [i, key] of keys.entries()) {
+        if (!Number.isFinite(frame.forces_n[key])) continue;
         const x =
           14 + (i % 2) * (splitColumns ? available - 141 : boxWidth / 2);
         const y = top + 15 + Math.floor(i / 2) * 18;
@@ -459,7 +415,7 @@ export class FlightScene {
       }
       ctx.fillStyle = "#c1d0d9";
       ctx.font = "11px sans-serif";
-      ctx.fillText("Arrow lengths capped", 14, top + 51);
+      ctx.fillText("Arrows capped", 14, top + 69);
       ctx.restore();
     }
     this.hudTexture.needsUpdate = true;
@@ -516,6 +472,7 @@ export class FlightScene {
     this.canvas.removeEventListener("wheel", this.wheel);
     this.canvas.removeEventListener("webglcontextlost", this.lost);
     this.canvas.removeEventListener("webglcontextrestored", this.restored);
+    this.cockpit?.dispose();
     this.aircraft.dispose();
     const geometries = new Set<THREE.BufferGeometry>(),
       materials = new Set<THREE.Material>();
