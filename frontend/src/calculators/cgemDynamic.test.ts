@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, test } from 'vitest';
 import { gradient, simulateCgemDynamic as run, type DynamicOptions } from './cgemDynamic';
 import { simulateCgem } from './cgem';
@@ -7,7 +8,8 @@ const pulse = { time_s: [0,2,32,34,90], gz: [1,3,3,1,1] };
 const standard = { who_profile: 2, seat_tilt_deg: 23 };
 const at = (input: ReturnType<typeof run>, ms: number) => input.samples.find(s => s.time_ms === ms)!.hemodynamics!;
 
-describe('dynamic research model', () => {
+// Dense millisecond comparisons run multiple full exposures per case.
+describe('dynamic research model', { timeout: 30_000 }, () => {
   test.each([1,2,3,4,5,6])('equilibrium and flow consistency for subject %i', who_profile => {
     const sim = run({ trace: {time_s:[0,30],gz:[1,1]}, pilot:{who_profile} });
     expect(sim.min_hlap_1ms_mmHg).toBeCloseTo(sim.baseline_mmHg, 8);

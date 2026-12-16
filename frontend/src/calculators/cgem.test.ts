@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { simulateCgem } from './cgem';
 import type { CgemInput, Maneuver } from './cgemInput';
