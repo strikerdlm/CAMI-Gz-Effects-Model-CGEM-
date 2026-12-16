@@ -38,6 +38,10 @@ The first array element is the state at 1 ms. The three columns of `flow`, `rese
 
 For the dashboard, open **Prediction → Physiology engine**. It defaults to native Fortran. The other selections are the Python reference and an experimental 5 s cap. The research API also accepts `cumulative` and `recovering`. Use `recovery_tau_s` only with `recovering`. The optional `resistance_tau_s` and `signed_hydrostatics` apply only to research runs. See [OpenAPI](../api/openapi.json). The Python endpoint echoes the settings, engine version and full-resolution minimum reserve. To bound the display payload it returns 50 Hz samples plus both ends and every transition. Use the Python functions for complete arrays.
 
+### Windows centrifuge records
+
+The Windows executable can wrap the final `minLife` label after `min`. The reader accepts both complete headings and requires ten finite, fixed-width values per record. Check the binary hash and retain the hold duration alongside recovery time. The packaged internal controller can have uninitialized delay state. Treat these runs as diagnostic and check repeatability separately. External-profile replay evidence below does not cover that controller.
+
 ## Input provenance
 
 The [original distribution](https://github.com/strikerdlm/CAMI-Gz-Effects-Model-CGEM-/blob/d4c5c3df089a745f17510e7a3b7c982cd809f505/ReadMe.txt) identifies seven standard inputs. The [FAA guide](https://www.faa.gov/sites/faa.gov/files/OAM202305.pdf) specifies the rate format in Appendix B. Each long filename matches a short original alias byte-for-byte after removal of the optional DOS end marker. The tests compare all seven pairs. The [v2 manifest](../../data/datasets/cgem_synthetic_v2.meta.json) records filenames, hashes, units, sources, starting G and interpolation rules.

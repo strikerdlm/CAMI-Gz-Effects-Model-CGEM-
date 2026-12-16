@@ -21,8 +21,8 @@ function FlightPreview() {
         muted
         playsInline
         preload="none"
-        poster="/steep-turn.webp"
-        src="/steep-turn.webm"
+        poster={import.meta.env.BASE_URL + "steep-turn.webp"}
+        src={import.meta.env.BASE_URL + "steep-turn.webm"}
         aria-label="Simulated Extra 300L rolling into a steep turn"
         onPlaying={() => setPlaying(true)}
         onPause={() => setPlaying(false)}

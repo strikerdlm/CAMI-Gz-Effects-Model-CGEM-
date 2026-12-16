@@ -20,7 +20,8 @@ export interface UserPrefs {
   };
 }
 
-export const PREFS_STORAGE_KEY = 'cgem.prefs.v1';
+const embedded = import.meta.env.MODE === 'embedded';
+export const PREFS_STORAGE_KEY = embedded ? 'cgem.lab.prefs.v1' : 'cgem.prefs.v1';
 
 const ENV_URL: string | undefined = (() => {
   try {
@@ -31,7 +32,7 @@ const ENV_URL: string | undefined = (() => {
 })();
 
 const LEGACY_LOCAL_API_URL = 'http://localhost:8000';
-const LOCAL_API_URL = 'http://127.0.0.1:8000';
+const LOCAL_API_URL = embedded ? window.location.origin : 'http://127.0.0.1:8000';
 
 export const DEFAULT_PREFS: UserPrefs = {
   // Uvicorn binds to IPv4 127.0.0.1 by default.  Using the exact address

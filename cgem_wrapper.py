@@ -547,10 +547,15 @@ def _parse_centrifuge_output(path: Path) -> CGEMResult:
     if path.stat().st_size > 8_000_000:
         raise ValueError("CGEM centrifuge output too large")
     rows = []
+    header = "T-GLOC T-RECON T-GREY T-BLACK dGz/dt Gz@C Gz@U Gz@B Gz@G minLife".split()
     in_table = False
+    wrapped = False
     for line in path.read_text().splitlines():
         if not in_table:
-            in_table = line.split() == "T-GLOC T-RECON T-GREY T-BLACK dGz/dt Gz@C Gz@U Gz@B Gz@G minLife".split()
+            # The shipped Windows runtime wraps the last label across two lines.
+            words = line.split()
+            in_table = words == header or (wrapped and words == ["Life"])
+            wrapped = words == [*header[:-1], "min"]
             continue
         if not line.strip():
             continue

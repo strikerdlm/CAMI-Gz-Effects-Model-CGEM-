@@ -36,7 +36,7 @@ export function TopBar() {
       }}
     >
       <Link to="/" className="lab-brand" aria-label="CGEM home">
-        <img src="/cgem.svg" alt="" width="37" height="37" />
+        <img src={import.meta.env.BASE_URL + "cgem.svg"} alt="" width="37" height="37" />
         CGEM
       </Link>
       <button

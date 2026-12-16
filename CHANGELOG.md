@@ -11,6 +11,12 @@ extension-layer level (the upstream CGEM software DOI is fixed, see README).
 
 ## [Unreleased]
 
+### Local flight lab integration · 2026-12-16
+
+- Added [subdirectory hosting](frontend/README.md#embedded-flight-lab), hash navigation, catalog deep links and an optional FastAPI lab factory. The default API, Pulse contract and physiology engines are unchanged.
+- Recognized the Windows executable’s wrapped `minLife` column heading while retaining strict width and finite-value checks for native centrifuge summaries.
+- Protected all 72 profile files from Git line-ending conversion so Windows checkouts retain the v2 manifest hashes.
+
 ### Python physiology and v2 replay (2026-12-15)
 
 - Added the [1 ms Python external reference and experimental physiology](docs/models/physiology.md), a separate API endpoint and a dashboard engine selector. Preserved the native Fortran source, executables, raw inputs and pulse-sim interface.

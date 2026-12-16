@@ -4,13 +4,26 @@
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey)](https://en.wikipedia.org/wiki/Cross-platform)
 [![Frontend](https://img.shields.io/badge/Frontend-React%20%2B%20TypeScript-3178C6?logo=react&logoColor=white)](https://react.dev)
 [![API](https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
-[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+[![Software](https://img.shields.io/badge/Software-MIT-green)](pyproject.toml)
 
 Software platform for modelling G-induced loss of consciousness (G-LOC) with the FAA CAMI G-Effects Model (CGEM) and an additive machine-learning extension layer. The original FAA Fortran physiology core (`src/cgem.f`) is preserved byte-for-byte. The Python extension (`cgem_ext/`) provides a surrogate emulator, out-of-distribution (OOD) detection, global sensitivity analysis, conformal uncertainty quantification, and a FastAPI service consumed by a Vite + React + TypeScript frontend.
 
 Developed by **Dr. Diego Malpica** (Direction of Aerospace Medicine, Colombian Aerospace Force — Aerospace Scientific Department). Forked from the original [FAA AAM-631 CGEM project](https://doi.org/10.21949/1524439).
 
 ---
+
+## Choose a workspace
+
+| For this task | Start here | Evidence to keep |
+|---|---|---|
+| Replay a signed exposure | [Physiology guide](docs/models/physiology.md) | Input units, engine, subject, countermeasures and event clock |
+| Inspect the Extra 300L and vision demo | [Flight lab](frontend/FLIGHT_SIMULATOR.md) | Simulated duration, native availability and export receipt |
+| Compare a catalog across pilots | [Batch and prediction](frontend/README.md#reading-the-results) | Named or inline input, envelope status, event probability and conditional timing |
+| Integrate the lab into another application | [Embedded build](frontend/README.md#embedded-flight-lab) | Local host, pinned source, original input hashes and [aircraft provenance](frontend/public/models/README.md) |
+
+**HumanPerformanceCalcs integration.** Atmospheric → CAMI G-Effects Model provides a separate TypeScript replay. Its companion runs this repository's flight lab, dashboard, prediction, sweep, analysis and settings locally. Only a catalog ID passes from replay to a matching view. Review the pilot and engine separately in each workspace.
+
+Use these tools for research and education. Software agreement cannot establish individual G tolerance or fitness to fly.
 
 ## Python physiology and validation
 
