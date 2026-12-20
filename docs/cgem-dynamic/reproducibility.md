@@ -67,6 +67,9 @@ const pooled = simulateCgemDynamic({ ...input, dynamic: { model: 'A' } })
 
 Choose exactly one of `maneuver` and `trace`. Supplying `research` to the reference function selects experimental arithmetic. For measured replay supply `research.delay` and `research.heart_map_mmhg` to the dynamic function. Optional oxygen data require hemoglobin, saturation fraction, arterial oxygen pressure and reference oxygen content. Output spacing does not change the 1 ms integration clock. Every measurement and event has explicit units. Inspect `warnings`, `transitions`, `decision_eligible` and the dynamic `summary` before interpreting results. The browser API adds no new inference endpoint. The existing [OpenAPI contract](../api/openapi.json) includes the expanded flight response.
 
+In **Measured Physiological Replay → Heart MAP**, circles mark supplied primary measurements and diamonds mark supplied paired measurements. Each marker uses its original exposure-relative timestamp and pressure, including timestamps between replay ticks. The lines and cursor show emitted replay samples, which use linear interpolation between supplied measurements. Seeking moves the cursor to the nearest emitted sample; it does not retime the source markers. The SVG preserves both sets of markers and their legend. Change from baseline and CPP are derived or modeled channels, respectively, and have no measured MAP markers. CSV/JSON retain their previous schemas and clocks. This visualization does not validate the measurements or the physiological model.
+
+
 ## Rebuild and verify
 
 From the repository root, install the Python development, API and ML extras as in the [project setup](../../README.md) with a working native binary for full comparisons. Use `pyarrow` for the Parquet fixtures. Confirm the input bytes match the v2 manifest before accepting any fixture changes.

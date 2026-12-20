@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import ReactECharts from 'echarts-for-react';
 import type { ECharts, EChartsOption } from 'echarts';
 import { ChartNoAxesCombined, Pause, Play, Table2 } from 'lucide-react';
-import { download, endpoints, labels, nearest, type Advanced, type Overlay, type Run, type Settings } from './replay';
+import { download, endpoints, labels, nearest, isAdvanced, type Advanced, type Overlay, type Run, type Settings } from './replay';
 import { channels, comparison, samplesCSV, type Channel } from './channels';
 import type { CgemSample } from '../../calculators/cgem';
 import type { CgemInput } from '../../calculators/cgemInput';
@@ -10,6 +10,22 @@ import { exposure } from '../../calculators/cgemInput';
 
 const GuidedCockpit = lazy(() => import('./GuidedCockpit'));
 const physiology = '#25ceec';
+const pairedColor = '#8ace75';
+
+function sourceMarkers(run: Run, name: string, symbol: 'circle' | 'diamond', color: string) {
+  if (!isAdvanced(run) || run.mode !== 'measured') return [];
+  const signal = run.input.research?.heart_map_mmhg;
+  if (!signal) return [];
+  const data = signal.time_s.flatMap((t, i) =>
+    t >= 0 && t <= run.duration_s ? [[t, signal.values[i]]] : []);
+  return data.length ? [{ name, symbol, color, data }] : [];
+}
+
+function replayLabel(track: string, paired = false) {
+  if (track === 'heart') return paired ? 'Paired MAP replay · sampled' : 'Heart MAP replay · sampled';
+  if (track === 'delta') return paired ? 'Paired MAP change · derived' : 'MAP change · derived';
+  return paired ? 'Modeled from paired MAP' : 'Modeled from supplied MAP';
+}
 
 const standard = {
   gz: ['Gz profile', 'Gz (G)', (s: CgemSample) => s.requested_gz],
@@ -33,9 +49,9 @@ function waveform(input: CgemInput) {
 }
 
 function plot(data: number[][], track: string, duration: number, unit: string, seriesName: string,
-  lines: ReturnType<typeof comparison>[], advanced?: Advanced) {
+  lines: ReturnType<typeof comparison>[], markers: ReturnType<typeof sourceMarkers>, advanced?: Advanced) {
   let high = 0, low = 0;
-  for (const line of [data,...lines.map(l => l.data)]) for (const [, value] of line) {
+  for (const line of [data,...lines.map(l => l.data),...markers.map(m => m.data)]) for (const [, value] of line) {
     high = Math.max(high, value);
     low = Math.min(low, value);
   }
@@ -67,7 +83,14 @@ function plot(data: number[][], track: string, duration: number, unit: string, s
         { offset: 0, color: 'rgba(30,211,219,.4)' }, { offset: 1, color: 'rgba(30,211,219,.02)' },
       ] } } }, ...lines.map((line, i) => ({ type: 'line' as const, name: line.label, data: line.data,
         showSymbol: false, lineStyle: { width: 2, type: i === 0 ? 'dashed' as const : 'solid' as const },
-        itemStyle: { color: ['#ffbd78','#bba6ff','#8ace75'][i] } }))],
+        itemStyle: { color: ['#ffbd78','#bba6ff',pairedColor][i] } })),
+      ...markers.map(marker => ({ type: 'scatter' as const, name: marker.name, data: marker.data, symbol: marker.symbol,
+        symbolSize: 8, z: 10, itemStyle: { color: marker.color, borderColor: '#030f20', borderWidth: 1, opacity: 1 },
+        tooltip: { trigger: 'item' as const, formatter: (params: unknown) => {
+          const [t, value] = (params as { value: number[] }).value;
+          return marker.name + '<br/>' + t + ' s · ' + value + ' mmHg';
+        } },
+      }))],
   };
   return { option, min, max };
 }
@@ -95,7 +118,7 @@ export function Telemetry({ run, input, overlays, guided }: {
   const [cockpit, setCockpit] = useState(false);
   const advanced = 'model_version' in run ? run : undefined;
   const tracks: Record<string, Channel> = useMemo(() => ({ ...standard, ...channels(run),
-    ...(advanced ? { heart: [advanced.mode === 'measured' ? 'Measured heart MAP' : 'Heart MAP', 'MAP (mmHg)', standard.heart[2]] as const } : {}),
+    ...(advanced ? { heart: ['Heart MAP', 'MAP (mmHg)', standard.heart[2]] as const } : {}),
   }), [run, advanced]);
   const plotBox = useRef<HTMLDivElement>(null);
   const [chart, setChart] = useState<ECharts | null>(null);
@@ -115,12 +138,17 @@ export function Telemetry({ run, input, overlays, guided }: {
   const sample = nearest(run, time);
   const [name, unit, read] = tracks[track];
   const seriesName = ['gz','onset'].includes(track) ? 'Exposure' : advanced?.mode === 'measured'
-    ? (['heart','delta'].includes(track) ? 'Recorded MAP' : 'Driven by recorded MAP') : advanced ? 'Dynamic' : name;
-  const lines = useMemo(() => track === 'gz' || track === 'onset' ? [] : overlays.map(o => comparison(o, track, read))
+    ? replayLabel(track) : advanced ? 'Dynamic' : name;
+  const lines = useMemo(() => track === 'gz' || track === 'onset' ? [] : overlays.map(o => comparison(
+    isAdvanced(o.run) && o.run.mode === 'measured' ? { ...o, label: replayLabel(track, true) } : o, track, read))
     .filter(line => line.data.every(pair => Number.isFinite(pair[1]))), [overlays, track, read]);
+  const markers = useMemo(() => track === 'heart' ? [
+    ...sourceMarkers(run, 'Supplied primary MAP · circle', 'circle', physiology),
+    ...overlays.flatMap(o => sourceMarkers(o.run, 'Supplied paired MAP · diamond', 'diamond', pairedColor)),
+  ] : [], [track, run, overlays]);
   const { option, min, max } = useMemo(() => plot(track === 'gz' ? waveform(input)
-    : run.samples.map(s => [s.time_ms / 1000, read(s)]), track, run.duration_s, unit, seriesName, lines, advanced),
-    [input, run, track, read, unit, seriesName, lines, advanced]);
+    : run.samples.map(s => [s.time_ms / 1000, read(s)]), track, run.duration_s, unit, seriesName, lines, markers, advanced),
+    [input, run, track, read, unit, seriesName, lines, markers, advanced]);
 
   useEffect(() => {
     if (!playing) return;
@@ -153,7 +181,14 @@ export function Telemetry({ run, input, overlays, guided }: {
     {advanced && <div className="cg-legend">
       <span>{seriesName} · {read(sample).toFixed(2)} {unit}</span>
       {lines.map(line => <span key={line.label}>{line.label}</span>)}
+      {markers.map(marker => <span key={marker.name} style={{ color: marker.color }}>
+        {marker.symbol === 'circle' ? '●' : '◆'} {marker.name}
+      </span>)}
     </div>}
+    {advanced?.mode === 'measured' && track === 'heart' && <p className="cg-caption">
+      Markers use the supplied times and values. Lines and the replay cursor use emitted samples
+      (interpolated between supplied points). The cursor snaps to the nearest emitted sample.
+    </p>}
     <div className="cg-plot" ref={plotBox} aria-label={name}>
       <ReactECharts option={option} opts={{ renderer: 'svg' }} onChartReady={setChart} autoResize={false} notMerge style={{ height: '100%' }} />
       <div className="cg-line-box" aria-hidden="true"><i style={{ left: progress }}><span style={{ top: (100 * (max - read(sample)) / (max - min)) + '%' }} /></i></div>
@@ -183,19 +218,24 @@ export function Telemetry({ run, input, overlays, guided }: {
       <button disabled={!chart} onClick={() => {
         if (!chart) return;
         const svg = new DOMParser().parseFromString(chart.renderToSVGString(), 'image/svg+xml').documentElement;
-        const width = chart.getWidth(), height = chart.getHeight(), extra = 26 * (lines.length + 1);
+        const entries = [
+          { label: seriesName + ' · ' + name, color: track === 'gz' ? '#25f4ed' : physiology },
+          ...lines.map((line, i) => ({ label: line.label, color: ['#ffbd78','#bba6ff',pairedColor][i] })),
+          ...markers.map(marker => ({ label: marker.name, color: marker.color })),
+        ];
+        const width = chart.getWidth(), height = chart.getHeight(), extra = 26 * entries.length;
         svg.setAttribute('height', String(height + extra));
         svg.setAttribute('viewBox', [0,0,width,height + extra].join(' '));
         const footer = document.createElementNS('http://www.w3.org/2000/svg','rect');
         for (const [k,v] of Object.entries({ x:0, y:height, width, height:extra, fill:'#030f20' })) footer.setAttribute(k,String(v));
         svg.appendChild(footer);
-        [seriesName + ' · ' + name,...lines.map(line => line.label)].forEach((label,i) => {
+        entries.forEach(({ label, color },i) => {
           const text = document.createElementNS('http://www.w3.org/2000/svg','text');
           text.setAttribute('x','15');
           text.setAttribute('y',String(height + i * 26 + 17));
           text.setAttribute('font-size','12');
           text.setAttribute('font-family','sans-serif');
-          text.setAttribute('fill',[track === 'gz' ? '#25f4ed' : physiology,'#ffbd78','#bba6ff','#8ace75'][i]);
+          text.setAttribute('fill',color);
           text.textContent = label;
           svg.appendChild(text);
         });
@@ -203,18 +243,18 @@ export function Telemetry({ run, input, overlays, guided }: {
       }}>Export SVG</button>
     </div>}
     <dl className="cg-stats">
-      <div><dt>Heart pressure (mmHg)</dt><dd>{sample.hlap_mmHg.toFixed(1)}</dd></div>
+      <div><dt>{advanced?.mode === 'measured' ? 'Replay heart MAP (mmHg)' : 'Heart pressure (mmHg)'}</dt><dd>{sample.hlap_mmHg.toFixed(1)}</dd></div>
       <div><dt>Reserve (s)</dt><dd>{sample.gloc.reserve_s.toFixed(3)}</dd></div>
       <div><dt>Vision / state</dt><dd className={state === 'Normal' ? '' : 'cg-impaired'}>{state}</dd></div>
     </dl>
     {advanced && <>
-      <p className="cg-caption">Research only · {advanced.mode === 'measured' ? 'Recorded MAP drives modeled perfusion' : 'Model ' + advanced.parameters.model} · {advanced.model_version}.
+      <p className="cg-caption">Research only · {advanced.mode === 'measured' ? 'Supplied heart MAP drives modeled perfusion' : 'Model ' + advanced.parameters.model} · {advanced.model_version}.
         Raw pressures are hydrostatic extrapolations. ICP and IOP are fixed at {advanced.constants.icp} and {advanced.constants.iop} mmHg.
         Vertical lines mark modeled events and pressure landmarks. Oxygen delivery index = flow index × oxygen ratio.</p>
-      <table><thead><tr><th>Same exposure</th><th>Heart (mmHg)</th><th>CPP (mmHg)</th></tr></thead>
-        <tbody>{[{ label: advanced.mode === 'measured' ? 'Recorded MAP' : 'Dynamic', run }, ...overlays].map(item => {
+      <table><thead><tr><th>Same exposure</th><th>Heart (mmHg)</th><th>Modeled CPP (mmHg)</th></tr></thead>
+        <tbody>{[{ label: advanced.mode === 'measured' ? 'Heart MAP replay' : 'Dynamic', run }, ...overlays].map(item => {
           const row = nearest(item.run, sample.time_ms);
-          return <tr key={item.label}><th>{item.label}</th><td>{row.hlap_mmHg.toFixed(1)}</td><td>{row.cpp_mmHg.toFixed(1)}</td></tr>;
+          return <tr key={item.label}><th>{isAdvanced(item.run) && item.run.mode === 'measured' && item.run !== run ? 'Paired MAP replay' : item.label}</th><td>{row.hlap_mmHg.toFixed(1)}</td><td>{row.cpp_mmHg.toFixed(1)}</td></tr>;
         })}</tbody></table>
     </>}
     <Timeline run={run} seek={seek} />
