@@ -129,12 +129,18 @@
     display: block;
     order: 1;
     cursor: pointer;
+    min-height: 44px;
+    min-width: 44px;
     padding: 6px;
   }
   .lab-header nav {
     display: none;
     position: absolute;
     inset: 100% 0 auto;
+    max-height: calc(100vh - 56px);
+    max-height: calc(100dvh - 56px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     height: auto;
     gap: 0;
     flex-direction: column;
@@ -147,6 +153,8 @@
   }
   .lab-header nav a {
     width: 100%;
+    flex: 0 0 auto;
+    min-height: 44px;
     padding: 11px 8px;
   }
   .lab-header nav a[aria-current] {
@@ -156,6 +164,11 @@
   .lab-header nav a::after {
     display: none;
   }
+}
+@media (max-width: 420px) {
+  .lab-header { gap: 8px; padding-inline: 10px; }
+  .lab-system { gap: 8px; }
+  .lab-system button span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .lab-header nav a::after {

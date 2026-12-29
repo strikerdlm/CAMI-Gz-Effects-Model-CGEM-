@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { Menu, Settings2, X } from "lucide-react";
 import { useHealth, useVersion } from "../../services/cgemApi";
@@ -19,6 +19,25 @@ export function TopBar() {
   const version = useVersion();
   const [expanded, setExpanded] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
+  const header = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!expanded) return;
+    const dismissOutside = (event: Event) => {
+      if (event.target instanceof Node && !header.current?.contains(event.target)) {
+        setExpanded(false);
+      }
+    };
+    const desktop = window.matchMedia("(min-width: 991px)");
+    const collapse = () => setExpanded(false);
+    document.addEventListener("pointerdown", dismissOutside);
+    document.addEventListener("focusin", dismissOutside);
+    desktop.addEventListener("change", collapse);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside);
+      document.removeEventListener("focusin", dismissOutside);
+      desktop.removeEventListener("change", collapse);
+    };
+  }, [expanded]);
   const state = health.isPending
     ? "Connecting"
     : health.isError
@@ -28,6 +47,7 @@ export function TopBar() {
         : "Degraded";
   return (
     <header
+      ref={header}
       className="lab-header"
       onKeyDown={(event) => {
         if (expanded && event.key === "Escape") {
@@ -36,7 +56,7 @@ export function TopBar() {
         }
       }}
     >
-      <Link to="/" className="lab-brand" aria-label="CGEM home">
+      <Link to="/" onClick={() => setExpanded(false)} className="lab-brand" aria-label="CGEM home">
         <img src={import.meta.env.BASE_URL + "cgem.svg"} alt="" width="37" height="37" />
         CGEM
       </Link>
@@ -65,6 +85,7 @@ export function TopBar() {
         <button
           data-state={state}
           title="Refresh API status"
+          aria-busy={health.isFetching || version.isFetching}
           onClick={() => {
             void health.refetch();
             void version.refetch();
