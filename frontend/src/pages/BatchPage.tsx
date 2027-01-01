@@ -1,11 +1,7 @@
 /**
  * Batch Analysis Page — Phase-6 wiring.
  *
- * Sweeps all 72 registered maneuvers through the FastAPI surrogate via
- * a single POST /sweep call. The backend evaluates the trained
- * XGBoost emulator (~50 µs/row) so even with 72 inputs the round-trip
- * is sub-second. Each row carries point + conformal PI + OOD flag,
- * which we project onto a sortable table.
+ * One POST /sweep, with optional timing intervals and separate OOD flags.
  *
  * Reports a friendly "API unreachable" banner when the backend is offline.
  */
@@ -37,6 +33,8 @@ import type {
   SweepRequest,
 } from '../services/types';
 
+import { intervalEvidence, timings, type Timing } from './batchTiming';
+
 interface BatchRow {
   profileId: string;
   prediction: PredictionResponse;
@@ -45,7 +43,8 @@ interface BatchRow {
 type SortKey = 'profile' | 'gloc' | 'blackout' | 'greyout' | 'ood';
 
 function getTarget(p: PredictionResponse, name: string) {
-  return p.targets.find((t) => t.target === name);
+  const matches = p.targets.filter((t) => t?.target === name);
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 // This pure comparator is exported for deterministic ranking tests.
@@ -96,10 +95,12 @@ export const BatchPage: React.FC = () => {
 
   const rows: BatchRow[] = useMemo(() => {
     if (!sweepMutation.data) return [];
-    return profileIds.map((id, i) => ({
-      profileId: id,
-      prediction: sweepMutation.data!.results[i],
-    }));
+    const { results } = sweepMutation.data;
+    if (!Array.isArray(results) || results.length !== profileIds.length) return [];
+    const byId = new Map(results.map((r) => [r?.resolved_maneuver, r]));
+    // Equal cardinality plus every requested ID rules out duplicates and extras.
+    if (!profileIds.every((id) => Array.isArray(byId.get(id)?.targets))) return [];
+    return profileIds.map((profileId) => ({ profileId, prediction: byId.get(profileId)! }));
   }, [sweepMutation.data, profileIds]);
 
   const sortedRows = useMemo(() => {
@@ -145,8 +146,8 @@ export const BatchPage: React.FC = () => {
               Sweep all {profileIds.length} registered maneuvers through the
               FastAPI surrogate (POST <code>/sweep</code>) at the default
               pilot configuration (who_profile = 2, no countermeasures).
-              Each row reports conditional point estimate, conformal 95 % PI, event
-              probability, and OOD flag.
+              Compare event probabilities, conditional times and OOD flags.
+              Timing intervals depend on the evidence returned for each event.
             </p>
             <div className="mt-2 text-xs text-surface-500">
               API: <code className="text-surface-300">{cgemApiBaseURL}</code> ·{' '}
@@ -193,6 +194,12 @@ export const BatchPage: React.FC = () => {
         </div>
       )}
 
+      {sweepMutation.data && !rows.length && (
+        <p role="alert" className="text-rose-300">
+          Sweep results withheld: expected one response with targets per requested maneuver.
+        </p>
+      )}
+
       {/* Summary cards */}
       {rows.length > 0 && (
         <motion.div
@@ -228,6 +235,32 @@ export const BatchPage: React.FC = () => {
         </motion.div>
       )}
 
+      {rows.length > 0 && (
+        <section aria-label="Timing intervals" className="glass-light rounded-xl p-4 text-sm">
+          <h3 className="font-semibold text-white">Timing intervals reported</h3>
+          <ul className="my-2 grid gap-3 sm:grid-cols-3" aria-live="polite">
+            {timings.map(({ name, label }) => {
+              const states = rows.map(({ prediction }) => intervalEvidence(prediction, name).state);
+              const count = (state: typeof states[number]) => states.filter((s) => s === state).length;
+              return (
+                <li key={name} className="tabular-nums">
+                  <strong className="text-white">{label}: {count('reported')}/{rows.length}</strong>
+                  <div className="text-xs text-surface-300">
+                    {count('unavailable')} unavailable · {count('unreported')} not reported ·{' '}
+                    {count('missing')} missing · {count('inconsistent')} inconsistent
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="text-surface-300">
+            Times assume the event occurs. Counts include OOD maneuvers and intervals
+            with unreported sources. A nominal interval does not guarantee accuracy for
+            any one maneuver, the entire sweep or its ranking.
+          </p>
+        </section>
+      )}
+
       {/* Results table */}
       {rows.length > 0 && (
         <motion.div
@@ -235,7 +268,7 @@ export const BatchPage: React.FC = () => {
           animate={{ opacity: 1, y: 0 }}
           className="glass rounded-2xl overflow-hidden"
         >
-          <div className="px-6 py-4 border-b border-surface-700/50 flex items-center justify-between">
+          <div className="px-6 py-4 border-b border-surface-700/50 flex flex-wrap gap-2 items-center justify-between">
             <h3 className="text-lg font-semibold text-white">Per-maneuver predictions</h3>
             <SortControl sortKey={sortKey} setSortKey={setSortKey} />
           </div>
@@ -272,24 +305,14 @@ export const BatchPage: React.FC = () => {
                           {status}
                         </span>
                       </td>
-                      <td className="px-4 py-2 text-right tabular-nums text-surface-300">
-                        {fmtProbability(prediction, 'time_to_greyout_s')}
-                      </td>
-                      <td className="px-4 py-2 text-right tabular-nums text-surface-300">
-                        {fmtConditionalTime(prediction, 'time_to_greyout_s')}
-                      </td>
-                      <td className="px-4 py-2 text-right tabular-nums text-surface-300">
-                        {fmtProbability(prediction, 'time_to_blackout_s')}
-                      </td>
-                      <td className="px-4 py-2 text-right tabular-nums text-surface-300">
-                        {fmtConditionalTime(prediction, 'time_to_blackout_s')}
-                      </td>
-                      <td className="px-4 py-2 text-right tabular-nums text-surface-300">
-                        {fmtProbability(prediction, 'time_to_gloc_s')}
-                      </td>
-                      <td className="px-4 py-2 text-right tabular-nums text-surface-300">
-                        {fmtConditionalTime(prediction, 'time_to_gloc_s')}
-                      </td>
+                      {timings.map(({ name }) => (
+                        <React.Fragment key={name}>
+                          <td className="px-4 py-2 text-right tabular-nums text-surface-300">
+                            {fmtProbability(prediction, name)}
+                          </td>
+                          <TimingCell prediction={prediction} name={name} />
+                        </React.Fragment>
+                      ))}
                       <td className="px-4 py-2 text-right tabular-nums">
                         <span
                           className={cn(
@@ -310,7 +333,7 @@ export const BatchPage: React.FC = () => {
       )}
 
       {/* Empty state */}
-      {rows.length === 0 && !sweepMutation.isPending && !sweepMutation.isError && (
+      {!sweepMutation.data && !sweepMutation.isPending && !sweepMutation.isError && (
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -350,6 +373,7 @@ const SortControl: React.FC<{
   <div className="flex items-center gap-2 text-xs text-surface-400">
     <ArrowDownAZ className="w-4 h-4" />
     <select
+      aria-label="Sort maneuvers"
       value={sortKey}
       onChange={(e) => setSortKey(e.target.value as SortKey)}
       className="bg-surface-800/60 border border-surface-700 rounded-md px-2 py-1 text-surface-200"
@@ -370,9 +394,25 @@ const fmtProbability = (prediction: PredictionResponse, name: string): string =>
     : `${(target.event_probability * 100).toFixed(0)}%`;
 };
 
-const fmtConditionalTime = (prediction: PredictionResponse, name: string): string => {
-  const target = getTarget(prediction, name);
-  return target ? `${target.point.toFixed(2)}s` : '—';
-};
+function TimingCell({ prediction, name }: { prediction: PredictionResponse; name: Timing }) {
+  const point = getTarget(prediction, name)?.point;
+  const evidence = intervalEvidence(prediction, name);
+  return (
+    <td className="px-4 py-2 text-right tabular-nums text-surface-300">
+      {point != null && Number.isFinite(point) ? `${point.toFixed(2)}s` : '—'}
+      {evidence.state === 'reported' ? (
+        <div className="text-xs">
+          <span className="block text-teal-200" title={evidence.raw}>
+            <span aria-hidden="true">{evidence.bounds}</span>
+            <span className="sr-only">Reported bounds: {evidence.raw}</span>
+          </span>
+          {evidence.source}
+        </div>
+      ) : (
+        <div className="text-xs text-surface-400">{evidence.reason}</div>
+      )}
+    </td>
+  );
+}
 
 export default BatchPage;
